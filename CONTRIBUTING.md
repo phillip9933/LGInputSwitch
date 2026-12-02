@@ -18,9 +18,13 @@ Use the Project’s **Status** field, never status labels: **Inbox → Ready →
 
 ### Release targets
 
-Repository milestones identify intended stable versions, with a platform prefix where useful (for example, Android or Desktop). Assign a milestone only when inclusion is intended; unscheduled ideas have none. Builds use numeric versions and full releases without alpha/beta/RC tag suffixes. Cross-repository release trackers link the relevant repository milestones. Estimated start/target dates are planning aids, not commitments; leave unknown dates unset.
+Repository milestones identify intended stable versions, with a platform prefix where useful (for example, Android or Desktop). Assign a milestone only when inclusion is intended; unscheduled ideas have none. Stable builds use numeric versions and full releases. Cross-repository release trackers link the relevant repository milestones. Estimated start/target dates are planning aids, not commitments; leave unknown dates unset.
 
 Multi-platform repositories use `platform:android`, `platform:desktop` or `platform:shared`. Do not add redundant platform labels to single-platform repositories.
+
+Set the app version in [app_version.h](resource/app_version.h). The desktop, Windows resource, and Arch recipe use that value. Enter the same version when you start the release workflow. A deliberately approved beta uses a `-beta.N` suffix, which the Arch package spells `betaN`.
+
+The Arch build workflow uses [the Arch Linux Archive](https://archive.archlinux.org/) for its package snapshot. Update the snapshot date and container digest in a dependency change and run the KDE package checks. The runner uses pacman's normal package signature checks.
 
 ### Release maturity and promotion gates
 

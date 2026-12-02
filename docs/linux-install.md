@@ -8,17 +8,17 @@ and other desktops remain future work.
 
 ## CachyOS / Arch package
 
-The stable [1.3.4 release](https://github.com/phillip9933/LGInputSwitch/releases/tag/1.3.4) contains the native `.pkg.tar.zst` package and SHA256SUMS alongside the Windows executable.
+The stable [2.0.1 release](https://github.com/phillip9933/LGInputSwitch/releases/tag/2.0.1) contains the native `.pkg.tar.zst` package and SHA256SUMS alongside the Windows executable.
 GitHub supplies application source automatically. CI’s `LGInputSwitch-CachyOS-Arch`
 artifact retains the debug package, source archive, recipe and source revision.
 This is not yet an AUR package. Build against a current Arch/CachyOS system; rolling-release
 packages may require a system update before installation.
 
-For [2.0.0 Beta 1](https://github.com/phillip9933/LGInputSwitch/releases/tag/2.0.0-beta.1), select the package named `lginputswitch-2.0.0beta1-1-x86_64.pkg.tar.zst`. Download the package and its matching `SHA256SUMS` to the same folder, then run:
+Download `lginputswitch-2.0.1-1-x86_64.pkg.tar.zst` and its matching `SHA256SUMS` to the same folder. Verify the package before installing it.
 
 ```
-sha256sum --ignore-missing -c SHA256SUMS
-sudo pacman -U ./lginputswitch-*.pkg.tar.zst
+sha256sum --ignore-missing -c SHA256SUMS &&
+  sudo pacman -U ./lginputswitch-2.0.1-1-x86_64.pkg.tar.zst
 ```
 
 The package installs the GUI launcher, scalable icon, CLI and notices under `/usr`.
@@ -32,11 +32,11 @@ the enabled input mappings and save. Switch only to inputs whose codes are known
 for that monitor. A success message means the command was sent; no extra readback
 is attempted after switching away from this host.
 
-For support, use **Diagnostics → Create report**, review it, then copy or save it
+For support, use **Settings → Diagnostics → Create report**, review it, then copy or save it
 with your issue. The report includes read-only checks and advertised controls/input
 values for the selected monitor; it does not change settings or upload anything.
 
-In Preferences, enable global shortcuts and save. KDE System Settings → Keyboard
+In **Settings**, enable global shortcuts and save. KDE System Settings → Keyboard
 → Shortcuts → Applications → LG Input Switch contains Cycle inputs, Previous
 input and each enabled input. Assignments can be edited in either place. Existing
 manual commands remain separate and can conflict with new assignments; remove or
@@ -70,7 +70,7 @@ names, and existing migrated shortcut IDs are retained. See
 
 ## Application updates
 
-Preferences can check for new releases, notify you, download them with progress
+**Settings → Application updates** can check for new releases, notify you, download them with progress
 and start package installation through the OS authorization dialog. Installation
 uses pacman for the native Arch/CachyOS package; it never overwrites `/usr/bin`
 directly. See [update behavior and recovery](updates.md). Other installations use
@@ -119,7 +119,7 @@ as development builds. A manually installed `~/.local/share/applications/`
 that old development launcher when moving to the package. Do not remove separate
 manual shortcut launchers unless you intend to remove those commands.
 
-To uninstall, first disable startup in Preferences and quit, then use
+To uninstall, first disable startup in **Settings** and quit, then use
 `sudo pacman -R lginputswitch`. Package removal preserves your settings. To
 remove them explicitly, delete the app's `~/.config/LGInputSwitch/` directory;
 Plasma shortcut assignments can be removed from System Settings. No uninstall

@@ -400,6 +400,36 @@ int main(int argc, char **argv)
     const auto loaded = LoadDesktopWorkspace(warning, storage, &loadStatus);
     check(loadStatus == WorkspaceLoadStatus::Loaded, "Successful load status missing");
     check(warning.isEmpty() && WorkspaceJson(w) == WorkspaceJson(loaded), "Saved workspace did not load");
+    DesktopWorkspace oversized;
+    QStringList members;
+    QMap<QString, QString> inputs;
+    for (int index = 0; index < 16; ++index)
+    {
+        SavedMonitor monitor;
+        monitor.id = NewDesktopId();
+        monitor.name = QString("Display %1").arg(index + 1);
+        monitor.inputs = DefaultMonitorInputs("lg");
+        members.append(monitor.id);
+        inputs.insert(monitor.id, monitor.inputs.front().id);
+        oversized.monitors.append(monitor);
+    }
+    for (int index = 0; index < 32; ++index)
+    {
+        MonitorProfile profile;
+        profile.id = NewDesktopId();
+        profile.name = QString("Profile %1").arg(index + 1);
+        profile.monitors = members;
+        for (int row = 0; row < 64; ++row)
+            profile.actions.append({NewDesktopId(), QString("Action %1").arg(row + 1), {}, true, inputs});
+        oversized.profiles.append(profile);
+    }
+    oversized.activeProfile = oversized.profiles.front().id;
+    check(ValidateWorkspace(oversized, error), qPrintable(error));
+    check(!SaveDesktopWorkspace(oversized, error, storage) && error.contains("2 MiB"),
+          "Oversized workspace passed save validation");
+    const auto preserved = LoadDesktopWorkspace(warning, storage, &loadStatus);
+    check(loadStatus == WorkspaceLoadStatus::Loaded && WorkspaceJson(w) == WorkspaceJson(preserved),
+          "Oversized save replaced the last readable workspace");
     QFile corrupt(storage);
     check(corrupt.open(QIODevice::WriteOnly | QIODevice::Truncate), "Corrupt fixture failed");
     corrupt.write("{broken");

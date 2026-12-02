@@ -4,9 +4,9 @@ Switch monitor inputs from your system tray or keyboard on Windows and Linux.
 Use LG’s alternate switching method or standard DDC/CI commands for compatible
 monitors, including Dell.
 
-<a href="https://github.com/phillip9933/LGInputSwitch/releases/download/1.3.4/LGInputSwitch-1.3.4-Windows-x64.exe"><img src="docs/badges/windows-x64.svg" alt="Download LG Input Switch 1.3.4 for Windows x64" height="40"></a>
+<a href="https://github.com/phillip9933/LGInputSwitch/releases/download/2.0.1/LGInputSwitch-2.0.1-Windows-x64.exe"><img src="docs/badges/windows-x64.svg" alt="Download LG Input Switch 2.0.1 for Windows x64" height="40"></a>
 &nbsp;&nbsp;&nbsp;
-<a href="https://github.com/phillip9933/LGInputSwitch/releases/download/1.3.4/lginputswitch-1.3.4-1-x86_64.pkg.tar.zst"><img src="docs/badges/arch-linux-x64.svg" alt="Download LG Input Switch 1.3.4 for Linux x86_64 (CachyOS / Arch package)" height="40"></a>
+<a href="https://github.com/phillip9933/LGInputSwitch/releases/download/2.0.1/lginputswitch-2.0.1-1-x86_64.pkg.tar.zst"><img src="docs/badges/arch-linux-x64.svg" alt="Download LG Input Switch 2.0.1 for Linux x86_64 (CachyOS / Arch package)" height="40"></a>
 
 **Support:** [Buy me a coffee](https://buymeacoffee.com/phillip9933) · [GitHub Sponsors](https://github.com/sponsors/phillip9933)
 
@@ -15,19 +15,16 @@ monitors, including Dell.
 - Named profiles for one monitor or a group, with an input choice for each monitor.
 - Cycle, previous-input and direct-action shortcuts, plus linked KDE Plasma shortcuts.
 - Automatic input detection, custom mappings and per-monitor results with retry.
+- Per-monitor brightness in the workspace and tray.
 - System/light/dark themes, optional startup and built-in diagnostics.
-
-## 2.0 beta
-
-The [2.0.0 Beta 1 release](https://github.com/phillip9933/LGInputSwitch/releases/tag/2.0.0-beta.1) adds NVIDIA LG alternate switching on supported Windows outputs, Intel standard DDC/CI routing, per-monitor brightness, and a redesigned workspace and tray. Hardware reports and usability feedback are welcome. The buttons above download stable 1.3.4.
 
 ## Download and setup
 
 Get the [latest release](https://github.com/phillip9933/LGInputSwitch/releases/latest).
 
 - **Windows x64:** download the portable `.exe` and run it; no installation is needed.
-  LG alternate switching uses AMD graphics; standard DDC/CI is available for
-  compatible Windows connections. See [Windows setup](docs/windows-release.md).
+  LG alternate switching uses compatible AMD or NVIDIA outputs. Standard DDC/CI
+  supports compatible connections, including Intel. See [Windows setup](docs/windows-release.md).
 - **CachyOS / Arch Linux:** install the `.pkg.tar.zst` package and launch
   **LG Input Switch**. Uses `ddcutil`; native shortcut integration requires KDE
   Plasma. See [Linux setup](docs/linux-install.md).
@@ -37,17 +34,17 @@ choose an input for every monitor. See [profiles and shortcuts](docs/desktop-ui.
 Back up your settings and quit the app before upgrading.
 
 Monitor support varies, and advertised inputs can be incomplete. Linux testing
-has focused on CachyOS/KDE; physical Windows testing is limited. The beta adds the NVIDIA and Intel paths described above. Intel LG alternate switching and macOS remain future work. Use known input codes for your
-monitor; commands are sent directly to the display.
+has focused on CachyOS with KDE Plasma. Windows hardware coverage is limited.
+Intel uses standard DDC/CI. Use input codes that your monitor supports.
 
 ## Help and development
 
-For troubleshooting in the beta, open **Settings → Diagnostics → Create report**, review it, then copy
+For troubleshooting, open **Settings → Diagnostics → Create report**, review it, then copy
 or save it with your [issue](https://github.com/phillip9933/LGInputSwitch/issues).
-Reports stay local until you share them. Check for updates in **Settings → Application updates** in the beta or **Preferences → Application updates** in 1.3.4.
+Reports stay local until you share them. Check for updates in **Settings → Application updates**.
 
 [Build the desktop app](docs/desktop-ui.md) · [Linux CLI](docs/linux-cli.md) ·
-[Contributing](CONTRIBUTING.md) · [Release notes](docs/releases/1.3.4.md)
+[Contributing](CONTRIBUTING.md) · [Release notes](docs/releases/2.0.1.md)
 
 ## License and credits
 

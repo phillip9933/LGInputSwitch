@@ -90,7 +90,12 @@ jobs:
     - name: Build desktop and regression tests
       run: cmake --build build-desktop --config Release --parallel 2
     - name: Test desktop and backends
-      run: ctest --test-dir build-desktop -C Release --output-on-failure
+      run: ctest --test-dir build-desktop -C Release --output-on-failure -E '^update-install$'
+    - name: Test Windows updater with elevated and standard users
+      if: runner.os == 'Windows'
+      timeout-minutes: 5
+      shell: pwsh
+      run: ./scripts/test-windows-updater.ps1 -BuildDirectory build-desktop
     - name: Render Linux theme previews
       if: runner.os == 'Linux'
       env:
@@ -107,7 +112,9 @@ jobs:
         QT_QPA_PLATFORM: windows
         QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES: '1'
       run: |
-        $executable = (Resolve-Path ./build-windows-release/LGInputSwitch-2.0.0-beta.1-Windows-x64.exe).Path
+        $match = Select-String -Path resource/app_version.h -Pattern '^#define LG_APPLICATION_VERSION "([^"]+)"$'
+        $expectedVersion = $match.Matches[0].Groups[1].Value
+        $executable = (Resolve-Path "./build-windows-release/LGInputSwitch-$expectedVersion-Windows-x64.exe").Path
         $dependencies = & dumpbin /dependents $executable
         if ($LASTEXITCODE -ne 0) { throw 'PE dependency inspection failed' }
         if ($dependencies -match '(?i)Qt[0-9].*\.dll|vcruntime.*\.dll|msvcp.*\.dll|libssl.*\.dll|libcrypto.*\.dll') { throw 'Portable app still imports an external runtime' }
@@ -119,7 +126,7 @@ jobs:
         $env:QT_QPA_PLATFORM_PLUGIN_PATH = ''
         $env:QML2_IMPORT_PATH = ''
         $version = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($executable).ProductVersion
-        if ($version -ne '2.0.0-beta.1') { throw "Wrong product version: $version" }
+        if ($version -ne $expectedVersion) { throw "Wrong product version: $version" }
         $process = Start-Process -FilePath $executable -ArgumentList '--version' -Wait -PassThru
         if ($process.ExitCode -ne 0) { throw 'Portable version check failed' }
         $process = Start-Process -FilePath $executable -ArgumentList '--preview','--screenshot-dir','packaged-previews' -Wait -PassThru
@@ -130,7 +137,7 @@ jobs:
       if: runner.os == 'Windows'
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
-        name: LGInputSwitch-Windows-2.0.0-beta.1
+        name: LGInputSwitch-Windows
         path: |
           build-windows-release/*.exe
           build-windows-release/SOURCE_REVISION
@@ -149,8 +156,10 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:base-devel@sha256:97119fd9e21219b02b3c14ba256c9d3c0d031d07fc26c836c41ed793beeb5b74
     steps:
-    - name: Install distro Qt and KDE development dependencies
-      run: pacman -Syu --noconfirm git cmake qt6-base qt6-wayland kglobalaccel kwayland ddcutil python desktop-file-utils
+    - name: Install Qt and KDE build dependencies from the Arch Linux Archive
+      run: |
+        printf '%s\n' 'Server = https://archive.archlinux.org/repos/2026/11/27/$repo/os/$arch' > /etc/pacman.d/mirrorlist
+        pacman -Syyuu --noconfirm git cmake qt6-base qt6-wayland kglobalaccel kwayland ddcutil python desktop-file-utils
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
         persist-credentials: false

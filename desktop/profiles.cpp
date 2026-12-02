@@ -14,6 +14,8 @@
 
 namespace
 {
+constexpr qsizetype WorkspaceSizeLimit = 2 * 1024 * 1024;
+
 QJsonArray InputJson(const QVector<DesktopInput> &inputs)
 {
     QJsonArray result;
@@ -84,17 +86,23 @@ QByteArray ReadWorkspaceBytes(bool &exists, QString &error, const QString &stora
             error = file.errorString();
             return {};
         }
-        if (file.size() > 2097152)
+        const auto bytes = file.read(WorkspaceSizeLimit + 1);
+        if (bytes.size() > WorkspaceSizeLimit)
         {
             error = "Profile configuration exceeds 2 MiB.";
             return {};
         }
-        return file.readAll();
+        if (file.error() != QFileDevice::NoError)
+        {
+            error = file.errorString();
+            return {};
+        }
+        return bytes;
     }
     QSettings settings;
     exists = settings.contains("profilesV2");
     const auto bytes = settings.value("profilesV2").toByteArray();
-    if (bytes.size() > 2097152)
+    if (bytes.size() > WorkspaceSizeLimit)
     {
         error = "Profile configuration exceeds 2 MiB.";
         return {};
@@ -546,6 +554,11 @@ bool SaveDesktopWorkspace(const DesktopWorkspace &w, QString &error, const QStri
         }
     }
     const auto bytes = QJsonDocument(WorkspaceJson(w)).toJson(QJsonDocument::Indented);
+    if (bytes.size() > WorkspaceSizeLimit)
+    {
+        error = "Profiles are too large to save (2 MiB limit). Remove some actions or profiles and try again.";
+        return false;
+    }
     const auto path = storagePath.isEmpty() ? WorkspacePath() : storagePath;
     if (!path.isEmpty())
     {

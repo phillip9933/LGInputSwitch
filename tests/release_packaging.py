@@ -6,12 +6,14 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
 def module(name):
     spec = importlib.util.spec_from_file_location(name, ROOT / 'scripts' / (name + '.py'))
     result = importlib.util.module_from_spec(spec)
@@ -132,9 +134,9 @@ class ReleasePackaging(unittest.TestCase):
     def test_numeric_versions_match_source(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            (root / 'desktop').mkdir(); (root / 'docs/releases').mkdir(parents=True)
-            (root / 'CMakeLists.txt').write_text('project(LGInputSwitch VERSION 1.1.0 LANGUAGES CXX)')
-            (root / 'desktop/main.cpp').write_text('app.setApplicationVersion("1.1.0");')
+            (root / 'resource').mkdir()
+            (root / 'docs/releases').mkdir(parents=True)
+            (root / 'resource/app_version.h').write_text('#define LG_APPLICATION_VERSION "1.1.0"\n')
             (root / 'docs/releases/1.1.0.md').write_text('Notes')
             with patch.object(publisher, 'ROOT', root):
                 for invalid in ['v1.1.0', '1.1.0-beta.1', '1.1', '1.1.1', '1.1.0\n']:
@@ -142,7 +144,7 @@ class ReleasePackaging(unittest.TestCase):
                         publisher.validate()
                 with patch.dict(os.environ, {'RELEASE_VERSION': '1.1.0'}):
                     self.assertEqual(publisher.validate(), '1.1.0')
-                (root / 'desktop/main.cpp').write_text('app.setApplicationVersion("1.1.0-beta.1");')
+                (root / 'resource/app_version.h').write_text('#define LG_APPLICATION_VERSION "1.1.0-beta.1"\n')
                 (root / 'docs/releases/1.1.0-beta.1.md').write_text('Beta notes')
                 with patch.dict(os.environ, {'RELEASE_VERSION': '1.1.0-beta.1'}):
                     self.assertEqual(publisher.validate(), '1.1.0-beta.1')

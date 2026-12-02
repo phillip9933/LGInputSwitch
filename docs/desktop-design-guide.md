@@ -11,17 +11,20 @@ Use the project's monitor glyph for LG Input Switch. It identifies an independen
 | [Workspace, palette and runtime monitor icon](../desktop/main.cpp) | Qt Widgets draws the shared Windows and Linux interface. The monitor icon has variants from 16 to 128 pixels. |
 | [Workspace editing icons](../desktop/workspace_icons.h) | The pencil and trash can follow the platform text color and scale to the requested size. |
 | [Inline input editor](../desktop/monitor_input_editor.cpp) | Monitor names, visible ports and advanced DDC controls belong to the selected monitor. |
-| [Linux launcher icon](../desktop/lginputswitch.svg) and [Windows icon](../resource/app.ico) | The Linux package installs the scalable image. The [Windows resource](../resource/app.rc) embeds the ICO. The project maintains the platform files separately. Check both at tray size after an icon change. |
+| [Linux launcher icon](../desktop/lginputswitch.svg) and [Windows icon](../resource/app.ico) | The Linux package installs the scalable image. The [Windows resource template](../resource/app.rc.in) embeds the ICO. The project maintains the platform files separately. Check both at tray size after an icon change. |
+| [Tray quick panel](../desktop/tray_quick_panel.cpp) | Owns tray activation, popup placement, and the layout for monitor and group controls. |
 
 ## Navigation and layout
 
-Use the sidebar for Input Profiles, Monitors and Settings. Tabs inside the first two pages select a particular profile or monitor. The trailing **+** adds another. Keep the tab strip, section headings and brightness control in place when entering an editor. Each page scrolls within the window. Status and the workspace footer sit below that viewport.
+Use the sidebar for Input Profiles, Monitors and Settings. Tabs inside the first two pages select a particular profile or monitor. The trailing **+** adds another. Keep the tab strip, section headings and brightness control in place when entering an editor. Each page scrolls within the window. The workspace footer is below the page.
+
+Show workspace feedback below the header only while there is a message. The **Dismiss message** button closes it. Routine confirmations disappear after six seconds. Progress stays visible until a result arrives. Warnings that need action stay on screen until the user dismisses them or another action replaces them.
 
 | Surface | Reading order | Primary interaction |
 | --- | --- | --- |
 | Input Profiles | Profile tabs, assigned monitors, actions | **Switch** on an action sends its per-monitor mappings. Show the destinations and shortcut on the same row. |
 | Monitors | Monitor tabs, connection, brightness, inputs, advanced settings | Adjust brightness or switch one monitor. Detect inputs automatically. Keep connection changes and source addresses under **Advanced**. Show input codes when customizing the list. |
-| Tray | Monitor name, brightness, direct inputs, then configured group actions | One click opens the quick panel. Double-click raises the workspace. The context menu includes Quit. |
+| Tray | Monitor name, brightness, direct inputs, then configured group actions | One click opens the quick panel. Double-click raises the workspace. The panel fits its controls up to the available screen height. When controls overflow, use keyboard navigation or scroll with a mouse or touchpad. The context menu includes Quit. |
 | Settings | Preferences grouped under headings, updates, diagnostics | Keep occasional maintenance tasks out of the switching lists. |
 
 ## Editing
@@ -35,6 +38,7 @@ Use the same interaction for assignments and monitor inputs. Label commits **Sav
 ## Color, type and spacing
 
 - Use Qt palette roles for surfaces, text, dividers, focus and the system accent option. The default accent is the monitor icon's blue, `#3268E8`. Pair it with readable highlighted text for **Switch** and section save buttons.
+- The last-used input button pairs its tinted fill with the normal button text color. A separate border shows keyboard focus.
 - Use flat fills for selected tabs and navigation items. Retain a separate keyboard focus outline. Keep page backgrounds and separators neutral in both themes.
 - Use the platform UI sans family, a 28 px bold page title, 14 px semibold section labels and 12 px secondary text. Use the system monospace face for shortcuts and brightness values.
 - Align labels to the leading edge and repeated actions to the trailing edge. Use 12–16 logical pixels between sections and tighter spacing within a row. Separate major sections with a one-pixel rule. Keep icon-only editing controls at least 30 logical pixels high.
@@ -53,11 +57,12 @@ Profile editing runs locally. Users choose when to send a display command or exp
 
 ## Reference captures
 
-These are real Qt offscreen renders with synthetic monitor names and mappings. The local CachyOS build uses Qt 6.12.1 and the 2.0 working tree based on `20c6264`. The standard viewport is 1000 × 740 logical pixels at scale 1. The compact editing view is 640 × 480. Use the preview command above to regenerate the set after an interaction or visual identity change.
+These are Qt offscreen renders with synthetic monitor names and mappings. They use Qt 6.12.1 on CachyOS and the review worktree based on `54cdbaf`. The standard viewport is 1000 × 740 logical pixels at scale 1. The compact editing view is 640 × 480. Use the preview command above to regenerate the set after an interaction or visual identity change.
 
 | Screen | Dark | Light |
 | --- | --- | --- |
 | Input Profiles | [View](design-captures/profiles-dark.png) · [Edit](design-captures/profiles-dark-editing.png) | [View](design-captures/profiles-light.png) · [Edit](design-captures/profiles-light-editing.png) |
+| Workspace warning | [Dark](design-captures/workspace-feedback-dark.png) | [Light](design-captures/workspace-feedback-light.png) |
 | Monitors | [View](design-captures/desktop-dark-monitors.png) · [Edit](design-captures/monitors-dark-editing.png) | [View](design-captures/desktop-light-monitors.png) · [Edit](design-captures/monitors-light-editing.png) |
 | Compact action editor | [Dark](design-captures/profiles-dark-compact.png) | [Light](design-captures/profiles-light-compact.png) |
 | Tray quick panel | [Dark](design-captures/tray-dark.png) | [Light](design-captures/tray-light.png) |

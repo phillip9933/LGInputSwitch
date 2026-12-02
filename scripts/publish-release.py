@@ -5,8 +5,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
+from release_version import HEADER, arch_version, read_version
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,13 +40,8 @@ def ensure_release_tag(repository, version, revision, create=False):
 
 def validate():
     version = os.environ['RELEASE_VERSION']
-    match = re.fullmatch(r'((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:-beta\.[1-9][0-9]*)?', version)
-    if not match:
-        raise ValueError('Expected major.minor.patch with an optional -beta.N suffix')
-    cmake = (ROOT / 'CMakeLists.txt').read_text()
-    main = (ROOT / 'desktop/main.cpp').read_text()
-    if f'VERSION {match.group(1)} ' not in cmake or f'setApplicationVersion("{version}")' not in main:
-        raise ValueError('Version must match CMake and the desktop application')
+    if version != read_version((ROOT / HEADER).read_text()):
+        raise ValueError('Release version must match the application version')
     if not (ROOT / f'docs/releases/{version}.md').is_file():
         raise ValueError('Release notes missing')
     return version
@@ -73,9 +68,8 @@ def publish(assets, version):
         raise ValueError('A release with this version already exists; never overwrite published builds')
     output = assets / 'publish'
     output.mkdir(exist_ok=True)
-    arch_version = version.replace('-beta.', 'beta')
     selected = {'windows': f'LGInputSwitch-{version}-Windows-x64.exe',
-                'linux': f'lginputswitch-{arch_version}-1-x86_64.pkg.tar.zst'}
+                'linux': f'lginputswitch-{arch_version(version)}-1-x86_64.pkg.tar.zst'}
     for kind, checksum in [('windows', 'SHA256SUMS-Windows'), ('linux', 'SHA256SUMS')]:
         directory = assets / kind
         if (directory / 'SOURCE_REVISION').read_text().strip() != revision:

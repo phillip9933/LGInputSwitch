@@ -8,11 +8,10 @@ from pathlib import Path
 import re
 import subprocess
 import tarfile
+from release_version import HEADER, arch_version, read_version
 
 
 def prepare(root, output, version, ref):
-    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*(?:beta[1-9][0-9]*)?", version):
-        raise ValueError("Use an Arch version such as 1.3.4")
     revision = subprocess.check_output(
         ["git", "rev-parse", "--verify", ref + "^{commit}"], cwd=root, text=True
     ).strip()
@@ -24,6 +23,15 @@ def prepare(root, output, version, ref):
     with tarfile.open(fileobj=io.BytesIO(archive)) as original, tarfile.open(
         fileobj=source, mode="w"
     ) as result:
+        header_name = "LGInputSwitch/" + HEADER
+        if header_name in original.getnames():
+            header = original.extractfile(header_name).read().decode()
+            committed_version = arch_version(read_version(header))
+            if version is not None and version != committed_version:
+                raise ValueError(f"Arch version for this revision must be {committed_version}")
+            version = committed_version
+        elif not version or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*(?:beta[1-9][0-9]*)?", version):
+            raise ValueError("Supply --version when exporting a revision without app_version.h")
         for member in original:
             result.addfile(member, original.extractfile(member) if member.isfile() else None)
         content = (revision + "\n").encode()
@@ -49,7 +57,7 @@ def prepare(root, output, version, ref):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="New output directory")
-    parser.add_argument("--version", default="2.0.0beta1")
+    parser.add_argument("--version", help="Assert the Arch version of the exported revision")
     parser.add_argument("--ref", default="HEAD", help="Committed revision to export")
     args = parser.parse_args()
     prepare(Path(__file__).resolve().parents[1], args.output.resolve(), args.version, args.ref)

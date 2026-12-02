@@ -5,11 +5,13 @@ import importlib.util
 import shlex
 from pathlib import Path
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
 
 MODULE = Path(__file__).resolve().parents[1] / 'scripts/prepare-arch-package.py'
+sys.path.insert(0, str(MODULE.parent))
 spec = importlib.util.spec_from_file_location('arch_export', MODULE)
 export = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(export)
@@ -28,6 +30,9 @@ class Packaging(unittest.TestCase):
             subprocess.run(['git', 'init', '-q', str(root)], check=True)
             (root / 'packaging/arch').mkdir(parents=True)
             (root / 'packaging/arch/PKGBUILD.in').write_text('@VERSION@ @SHA256@')
+            (root / 'resource').mkdir()
+            version_header = root / 'resource/app_version.h'
+            version_header.write_text('#define LG_APPLICATION_VERSION "1.1.0"\n')
             (root / 'tracked').write_text('committed')
             (root / 'platform').mkdir()
             (root / 'platform/backend.cpp').write_text('complete backend source')
@@ -36,9 +41,10 @@ class Packaging(unittest.TestCase):
                             '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'fixture'], check=True)
             revision = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
             (root / 'tracked').write_text('uncommitted')
+            version_header.write_text('#define LG_APPLICATION_VERSION "2.0.0-beta.1"\n')
             (root / 'private-config').write_text('must not ship')
             output = root / 'out'
-            export.prepare(root, output, '1.1.0', 'HEAD')
+            export.prepare(root, output, None, 'HEAD')
             archive = output / 'lginputswitch-source.tar.gz'
             digest = hashlib.sha256(archive.read_bytes()).hexdigest()
             self.assertEqual((output / 'PKGBUILD').read_text(), '1.1.0 ' + digest)
@@ -52,6 +58,12 @@ class Packaging(unittest.TestCase):
                 export.prepare(root, output, '1.1.0', 'HEAD')
             with self.assertRaises(ValueError):
                 export.prepare(root, root / 'invalid', '1;bad', 'HEAD')
+            subprocess.run(['git', '-C', str(root), 'rm', '--force', 'resource/app_version.h'], check=True)
+            subprocess.run(['git', '-C', str(root), '-c', 'user.name=Test',
+                            '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'legacy fixture'], check=True)
+            legacy_output = root / 'legacy-out'
+            export.prepare(root, legacy_output, '1.0.0', 'HEAD')
+            self.assertTrue((legacy_output / 'PKGBUILD').read_text().startswith('1.0.0 '))
 
 
 if __name__ == '__main__':

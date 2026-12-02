@@ -9,9 +9,10 @@ import subprocess
 import tarfile
 import urllib.request
 from xml.sax.saxutils import escape
+from release_version import HEADER, read_version
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '2.0.0-beta.1'
+VERSION = read_version((ROOT / HEADER).read_text())
 QT = json.loads((ROOT / 'packaging/windows/qt-sources.json').read_text())
 
 

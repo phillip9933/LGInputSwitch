@@ -1,5 +1,6 @@
 #define LG_DESKTOP_TEST
 #include "../desktop/main.cpp"
+#include <cmath>
 #include <iostream>
 void TestUpdatePanel();
 
@@ -25,8 +26,115 @@ static bool waitUntil(const std::function<bool()> &predicate)
     return false;
 }
 
+static double luminance(const QColor &color)
+{
+    const auto linear = [](double value) {
+        return value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF()) +
+           0.0722 * linear(color.blueF());
+}
+
+static void checkLastInputContrast(const QWidget &workspace)
+{
+    for (auto *button : workspace.findChildren<QPushButton *>("direct-input"))
+    {
+        if (!button->isVisible() || !button->property("lastSent").toBool())
+            continue;
+        const auto image = button->grab().toImage();
+        const auto background = luminance(image.pixelColor(image.width() / 8, image.height() / 2));
+        double contrast = 0;
+        // Sample the centered label inside the button, away from the focus border.
+        for (int y = image.height() / 4; y < 3 * image.height() / 4; ++y)
+            for (int x = image.width() / 4; x < 3 * image.width() / 4; ++x)
+            {
+                const auto foreground = luminance(image.pixelColor(x, y));
+                contrast = qMax(contrast, (qMax(background, foreground) + 0.05) /
+                                             (qMin(background, foreground) + 0.05));
+            }
+        check(contrast >= 4.5, "Last-used input button text has low contrast");
+        return;
+    }
+    check(false, "Last-used input button missing");
+}
+
 struct DesktopWindowProbe
 {
+    static void feedbackBanner()
+    {
+        DesktopWindow window(true);
+        window.resize(640, 480);
+        window.show();
+        auto *dismiss = window.findChild<QToolButton *>("dismissFeedback");
+        check(dismiss && dismiss->accessibleName() == "Dismiss message" &&
+                  dismiss->focusPolicy() == Qt::StrongFocus, "Message close control is inaccessible");
+        window.dismissFeedback();
+        QCoreApplication::processEvents();
+        const auto restingTop = window.controls_->geometry().top();
+        window.message("Settings saved.");
+        QCoreApplication::processEvents();
+        check(window.feedbackBanner_->isVisible() && window.controls_->geometry().top() > restingTop,
+              "Feedback did not show above workspace controls");
+        check(window.feedbackTimer_.isActive(), "A routine confirmation did not start its expiry timer");
+        window.feedbackTimer_.setInterval(20);
+        check(waitUntil([&] { return !window.feedbackBanner_->isVisible(); }),
+              "A routine confirmation did not disappear");
+        check(waitUntil([&] { return window.controls_->geometry().top() == restingTop; }),
+              "Hidden feedback kept an empty gap");
+        window.message("Could not switch the Dell UltraSharp to DisplayPort. Check the connection to your "
+                       "monitor, then retry. The per-monitor results remain available in Input Profiles.",
+                       DesktopWindow::Feedback::Persistent);
+        QCoreApplication::processEvents();
+        check(window.feedbackBanner_->isVisible() && !window.feedbackTimer_.isActive(),
+              "An actionable warning was set to auto-dismiss");
+        check(window.status_->height() > window.status_->fontMetrics().height(),
+              "A long warning did not wrap in the compact workspace");
+        dismiss->click();
+        check(!window.feedbackBanner_->isVisible() && window.status_->text().isEmpty(),
+              "The close control failed to remove the message");
+    }
+
+    static void trayScroll(DesktopWindow &window)
+    {
+        window.showQuickPanel();
+        auto *panel = window.quickPanel_;
+        auto *scroll = panel->findChild<QScrollArea *>("quickScroll");
+        check(panel->isVisible() && scroll, "Tray quick panel did not open");
+        // Make the popup shorter than the fixture's monitor and group controls.
+        panel->resize(panel->width(), 180);
+        QCoreApplication::processEvents();
+        auto *bar = scroll->verticalScrollBar();
+        check(bar->maximum() > 0 && !bar->isVisible(), "Overflow exposed a scrollbar in the tray panel");
+        bar->setValue(0);
+        auto *viewport = scroll->viewport();
+        const auto center = viewport->rect().center();
+        QWheelEvent wheel(center, viewport->mapToGlobal(center), {}, QPoint(0, -120),
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(viewport, &wheel);
+        check(bar->value() > 0, "The tray panel could not scroll to overflowing controls");
+        panel->hide();
+    }
+
+    static void lastInputContrast(DesktopWindow &window)
+    {
+        const auto *monitor = FindMonitor(window.saved_, window.selectedMonitorId_);
+        check(monitor && !monitor->inputs.isEmpty(), "Contrast fixture has no monitor inputs");
+        window.lastSentInput_.insert(monitor->id, monitor->inputs.front().id);
+        window.updateActions();
+        const auto initialTheme = window.appearance_->currentIndex();
+        const auto systemAccent = window.systemAccent_->isChecked();
+        window.systemAccent_->setChecked(false);
+        for (const auto &mode : {"light", "dark"})
+        {
+            window.appearance_->setCurrentIndex(window.appearance_->findData(mode));
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            QCoreApplication::processEvents();
+            checkLastInputContrast(window);
+        }
+        window.appearance_->setCurrentIndex(initialTheme);
+        window.systemAccent_->setChecked(systemAccent);
+    }
+
     static void blockedStartup(DesktopWindow &window)
     {
         check(window.configurationBlocked_ && !window.save_->isEnabled(),
@@ -102,11 +210,11 @@ struct DesktopWindowProbe
                     const auto save = QRect(window.save_->mapTo(&window, QPoint()), window.save_->size());
                     const auto controls =
                         QRect(window.controls_->mapTo(&window, QPoint()), window.controls_->size());
-                    const auto status =
-                        QRect(window.status_->mapTo(&window, QPoint()), window.status_->size());
-                    check(window.rect().contains(save) && controls.bottom() < status.top() &&
-                              status.bottom() < save.top(),
-                          "Page/status/footer overlap at compact size");
+                    check(window.rect().contains(save) && controls.bottom() < save.top(),
+                          "Page/footer overlap at compact size");
+                    if (window.feedbackBanner_->isVisible())
+                        check(window.feedbackBanner_->geometry().bottom() < controls.top(),
+                              "Feedback overlaps the workspace at compact size");
                     check(window.monitorCard_->isVisibleTo(&window) ==
                               (page == 0),
                           "Profile monitor controls remain on a global settings page");
@@ -456,6 +564,7 @@ int main(int argc, char **argv)
 #endif
     DesktopWindowProbe::recoveryDraft();
     DesktopWindowProbe::monitorPicker();
+    DesktopWindowProbe::feedbackBanner();
     const QRect area(-1280, 0, 1280, 800);
     for (const QRect icon : {QRect(-80, 800, 24, 24), QRect(-80, -24, 24, 24),
                              QRect(-1304, 30, 24, 24), QRect(0, 30, 24, 24)})
@@ -498,6 +607,8 @@ int main(int argc, char **argv)
         check(direct && direct->isEnabled(), "Profile cancel/save or an unrelated preference locked monitor switching");
         direct->click();
         check(scenario.findChild<QLabel *>("status")->text().contains(" → "), "Saved monitor switch did not dispatch");
+        DesktopWindowProbe::lastInputContrast(scenario);
+        DesktopWindowProbe::trayScroll(scenario);
         scenario.findChild<QPushButton *>("editSavedMonitor")->click();
         auto *inputEditor = scenario.findChild<QWidget *>("inlineMonitorEditor");
         auto *ports = inputEditor->findChild<QTableWidget *>("monitorInputs");

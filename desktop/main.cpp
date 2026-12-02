@@ -4,6 +4,7 @@
 #include "content_table.h"
 #include "tray_quick_panel.h"
 #include "../core/input_value.h"
+#include "../resource/app_version.h"
 #include "diagnostics.h"
 #include "kde_shortcuts.h"
 #include "monitor_inputs.h"
@@ -14,6 +15,7 @@
 #endif
 #include <QtConcurrent>
 #include <QtWidgets>
+#include <QAccessible>
 #include <cstring>
 #include <iostream>
 #include <map>
@@ -136,8 +138,6 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
     QWidget *monitorInspector_ = nullptr;
     QWidget *diagnosticsSection_ = nullptr;
     TrayQuickPanel *quickPanel_ = nullptr;
-    QVBoxLayout *quickItems_ = nullptr;
-    QLabel *quickStatus_ = nullptr;
     QMap<QString, MonitorProfile> beforeActions_, beforeAssignments_;
     bool advancedConnectionOpen_ = false;
     QWidget *monitorEditorHost_ = nullptr;
@@ -153,7 +153,10 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         }
     }
     QCheckBox *systemAccent_;
+    enum class Feedback { Brief, Persistent };
+    QWidget *feedbackBanner_;
     QLabel *status_;
+    QTimer feedbackTimer_;
     QPlainTextEdit *results_, *diagnosticReport_;
     QPushButton *diagnosticRun_, *diagnosticCopy_, *diagnosticSave_;
     QJsonObject lastCommand_;
@@ -180,12 +183,35 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         raise();
         activateWindow();
     }
-    void message(const QString &text)
+    void dismissFeedback()
     {
-        status_->setText(text.size() > 220 ? text.left(217) + "…" : text);
-        status_->setToolTip(text.toHtmlEscaped());
-        if (quickStatus_)
-            quickStatus_->setText(text.size() > 220 ? text.left(217) + "…" : text);
+        feedbackTimer_.stop();
+        feedbackBanner_->hide();
+        status_->clear();
+        if (quickPanel_)
+            quickPanel_->setStatus({});
+    }
+    void message(const QString &text, Feedback feedback = Feedback::Brief)
+    {
+        if (text.isEmpty())
+        {
+            dismissFeedback();
+            return;
+        }
+        feedbackTimer_.stop();
+        status_->setText(text);
+        feedbackBanner_->show();
+        if (feedback == Feedback::Brief)
+            feedbackTimer_.start(6000);
+        if (quickPanel_)
+            quickPanel_->setStatus(text.size() > 220 ? text.left(217) + "…" : text);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0) && QT_CONFIG(accessibility)
+        if (isActiveWindow() && QAccessible::isActive())
+        {
+            QAccessibleAnnouncementEvent announcement(status_, text);
+            QAccessible::updateAccessibility(&announcement);
+        }
+#endif
     }
     void dirty()
     {
@@ -304,7 +330,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
                 MonitorRouteKey(resolved.target) == MonitorRouteKey(target))
             {
                 message("That monitor is already saved as “" + other.name +
-                        "”. Add the saved monitor to this profile instead.");
+                        "”. Add the saved monitor to this profile instead.", Feedback::Persistent);
                 populateMembers();
                 return;
             }
@@ -335,7 +361,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         confirmed_[id] = target;
         dirty();
         populateMembers();
-        message("Connection selected. Reading this monitor’s inputs…");
+        message("Connection selected. Reading this monitor’s inputs…", Feedback::Persistent);
         scanInputs(false, {id});
     }
     void reconnectMonitor(const QString &id)
@@ -624,7 +650,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         for (const auto &p : draft_.profiles)
             if (p.name == name)
             {
-                message("Choose a unique profile name.");
+                message("Choose a unique profile name.", Feedback::Persistent);
                 return;
             }
         MonitorProfile p;
@@ -680,7 +706,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         }
         if (choice->count() == 0)
         {
-            message("No other monitors available. Connect a monitor and click Refresh.");
+            message("No other monitors available. Connect a monitor and click Refresh.", Feedback::Persistent);
             return;
         }
         auto *hint = new QLabel(assignToProfile
@@ -763,7 +789,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
             const auto resolved = ResolveMonitorConnection(picked, discovery_);
             if (!resolved.available || (method->currentData() == "lg" && !SupportsLgAlternate(resolved.target)))
             {
-                message("The selected monitor connection changed. Refresh and select the monitor again.");
+                message("The selected monitor connection changed. Refresh and select the monitor again.", Feedback::Persistent);
                 return;
             }
             const auto target = resolved.target;
@@ -918,7 +944,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
     {
         if (busy_)
         {
-            message("Wait for monitor input detection to finish before saving.");
+            message("Wait for monitor input detection to finish before saving.", Feedback::Persistent);
             return;
         }
         if (preview_)
@@ -930,7 +956,8 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         QString error;
         if (configurationBlocked_ || !SaveDesktopWorkspace(draft_, error))
         {
-            message(error.isEmpty() ? "Saving is blocked to preserve the unreadable configuration." : error);
+            message(error.isEmpty() ? "Saving is blocked to preserve the unreadable configuration." : error,
+                    Feedback::Persistent);
             return;
         }
         session_.configurationChanged(saved_, draft_);
@@ -942,14 +969,14 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         config_ = saved_.preferences;
         dirty_ = false;
         save_->setText("Saved");
-        message("Profiles saved. Each shortcut controls its named profile, whichever tab is open.");
+        message("Settings saved.");
         registerHotkeys(true);
         showResults();
         updateActions();
         refreshVisibleBrightness();
 #ifdef Q_OS_WIN
         if (!SetStartWithWindows(config_.startup))
-            message("Profiles saved, but Windows startup could not be updated.");
+            message("Profiles saved, but Windows startup could not be updated.", Feedback::Persistent);
 #else
         if (!SetDesktopAutostart(config_.startup, error))
         {
@@ -957,7 +984,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
             saved_.preferences.startup = draft_.preferences.startup = config_.startup;
             const QSignalBlocker blocker(startup_);
             startup_->setChecked(config_.startup);
-            message("Profiles saved, but startup could not be updated. " + error);
+            message("Profiles saved, but startup could not be updated. " + error, Feedback::Persistent);
         }
 #endif
     }
@@ -1026,7 +1053,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         QString error;
         if (!preview_ && !configurationBlocked_ && !registeringShortcuts_ &&
             !SaveDesktopWorkspace(saved_, error))
-            message(error);
+            message(error, Feedback::Persistent);
     }
     QString shortcutId(const MonitorProfile &p, const QString &actionId) const
     {
@@ -1096,7 +1123,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
 #endif
         if (!failed.isEmpty())
             message("Shortcut unavailable: " + failed.join(", ") +
-                    ". Choose another shortcut; existing assignments were not stolen.");
+                    ". Choose another shortcut; existing assignments were not stolen.", Feedback::Persistent);
     }
     bool canUseProfile(const QString &id) const
     {
@@ -1116,7 +1143,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
             return;
         if (!canUseProfile(profileId))
         {
-            message("Save the profile or its monitor changes before switching.");
+            message("Save the profile or its monitor changes before switching.", Feedback::Persistent);
             showWindow();
             return;
         }
@@ -1144,7 +1171,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
                 exists = true;
         if (!exists)
         {
-            message("No previous action is known yet. Send two different actions first.");
+            message("No previous action is known yet. Send two different actions first.", Feedback::Persistent);
             return;
         }
         sendAction(saved_, profileId, actionId, only, retry, profile->name);
@@ -1173,7 +1200,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         const auto confirmed = confirmed_;
         lastSend_.restart();
         setBusy(true);
-        message("Sending profile commands…");
+        message("Sending profile commands…", Feedback::Persistent);
         auto *watcher = new QFutureWatcher<ProfileSwitchResult>(this);
         connect(watcher, &QFutureWatcher<ProfileSwitchResult>::finished, this,
                 [this, watcher, snapshot, retry, label] {
@@ -1228,7 +1255,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
                                      : result.profileId.isEmpty() && !result.monitors.isEmpty()
                                          ? result.monitors.front().status
                                          : "See per-monitor results; retry failed monitors when ready.");
-                    message(text);
+                    message(text, result.complete() ? Feedback::Brief : Feedback::Persistent);
                     notificationPage_.clear();
                     if (config_.notifications && tray_->isVisible())
                         tray_->showMessage("LG Input Switch", text,
@@ -1270,7 +1297,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         const auto known = discovery_;
         const auto confirmed = confirmed_;
         setBusy(true);
-        message(discover ? "Finding monitors and reading their inputs…" : "Reading this monitor’s inputs…");
+        message(discover ? "Finding monitors and reading their inputs…" : "Reading this monitor’s inputs…", Feedback::Persistent);
         auto *watcher = new QFutureWatcher<MonitorSetup>(this);
         connect(watcher, &QFutureWatcher<MonitorSetup>::finished, this, [this, watcher] {
             const auto setup = watcher->result();
@@ -1293,7 +1320,8 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
                 : unavailable
                     ? "Some monitors did not report a usable input list. Their existing mappings were kept."
                 : setup.inputs.isEmpty() ? discovery_.message
-                                         : "Each monitor’s input list is up to date.");
+                                         : "Each monitor’s input list is up to date.",
+                changed || unavailable ? Feedback::Persistent : Feedback::Brief);
         });
         watcher->setFuture(QtConcurrent::run(&worker_, [snapshot, known, confirmed, discover, only] {
             MonitorSetup setup;
@@ -1381,7 +1409,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         diagnosticCopy_->setEnabled(false);
         diagnosticSave_->setEnabled(false);
         setBusy(true);
-        message("Reading monitor information. No input-switching commands are sent.");
+        message("Reading monitor information. No input-switching commands are sent.", Feedback::Persistent);
         auto *watcher = new QFutureWatcher<QJsonObject>(this);
         connect(watcher, &QFutureWatcher<QJsonObject>::finished, this, [this, watcher, snapshot] {
             const auto checks = watcher->result();
@@ -1465,7 +1493,8 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
             {
                 setBusy(false);
                 const auto value = values.value(ids.front());
-                message(value.status.isEmpty() ? QString("Brightness set to %1%.").arg(value.percent) : value.status);
+                message(value.status.isEmpty() ? QString("Brightness set to %1%.").arg(value.percent) : value.status,
+                        value.status.isEmpty() ? Feedback::Brief : Feedback::Persistent);
             }
         });
         watcher->setFuture(QtConcurrent::run(&worker_, [snapshot, confirmed, ids, percent, cancelled] {
@@ -1666,11 +1695,6 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         }
         layout->addStretch();
     }
-    QString lastInput(const SavedMonitor &m) const
-    {
-        const auto *input = FindMonitorInput(m, lastSentInput_.value(m.id));
-        return input ? input->label : QString{};
-    }
     static QLabel *displayLabel(const QString &text, const char *style = "")
     {
         auto *label = new QLabel;
@@ -1728,12 +1752,12 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         if (busy_ || configurationBlocked_)
         {
             message(busy_ ? "Wait for monitor detection to finish, then save again."
-                          : "Saving is blocked because the configuration could not be read.");
+                          : "Saving is blocked because the configuration could not be read.", Feedback::Persistent);
             return false;
         }
         if (!(preview_ ? ValidateWorkspace(candidate, error) : SaveDesktopWorkspace(candidate, error)))
         {
-            message(error);
+            message(error, Feedback::Persistent);
             return false;
         }
         session_.configurationChanged(saved_, candidate);
@@ -1821,72 +1845,10 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
     }
     void populateQuickPanel()
     {
-        clearPanel(quickItems_);
-        auto heading = [this](const QString &name) {
-            auto *label = new QLabel(name);
-            label->setTextFormat(Qt::PlainText);
-            label->setWordWrap(true);
-            label->setObjectName("trayHeading");
-            quickItems_->addWidget(label);
-        };
-        auto separator = [this] {
-            quickItems_->addSpacing(5);
-            quickItems_->addWidget(divider(Qt::Horizontal));
-            quickItems_->addSpacing(5);
-        };
-        bool first = true;
-        for (const auto &m : saved_.monitors)
-        {
-            if (!first)
-                separator();
-            first = false;
-            heading(m.name);
-            addMonitorControls(quickItems_, m, true);
-        }
-        bool grouped = false;
-        const auto isGroup = [](const MonitorProfile &p) {
-            return p.monitors.size() > 1 && std::any_of(p.actions.cbegin(), p.actions.cend(),
-                [](const ProfileAction &a) { return a.enabled; });
-        };
-        const auto groups = std::count_if(saved_.profiles.cbegin(), saved_.profiles.cend(), isGroup);
-        for (const auto &p : saved_.profiles)
-        {
-            if (!isGroup(p))
-                continue;
-            if (!grouped)
-            {
-                separator();
-                heading("Switch monitors together");
-                grouped = true;
-            }
-            auto *row = new QWidget;
-            auto *grid = new QGridLayout(row);
-            grid->setContentsMargins(0, 0, 0, 0);
-            int index = 0;
-            for (const auto &a : p.actions)
-            {
-                if (!a.enabled)
-                    continue;
-                auto *button = new QPushButton(a.name);
-                button->setMinimumHeight(32);
-                button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-                button->setToolTip(p.name);
-                button->setAccessibleName(p.name + " · " + a.name);
-                button->setObjectName("group-input");
-                button->setEnabled(canUseProfile(p.id));
-                grid->addWidget(button, index / 2, index % 2);
-                ++index;
-                connect(button, &QPushButton::clicked, this,
-                        [this, profileId = p.id, actionId = a.id] { sendInput(profileId, actionId); });
-            }
-            if (groups > 1)
-                heading(p.name);
-            quickItems_->addWidget(row);
-        }
-        quickItems_->addStretch();
-        quickItems_->parentWidget()->ensurePolished();
-        quickItems_->invalidate();
-        quickItems_->activate();
+        quickPanel_->setContents(saved_,
+            [this](QVBoxLayout *layout, const SavedMonitor &monitor) { addMonitorControls(layout, monitor, true); },
+            [this](const QString &profile) { return canUseProfile(profile); },
+            [this](const QString &profile, const QString &action) { sendInput(profile, action); });
     }
     void showQuickPanel()
     {
@@ -1895,18 +1857,10 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
             quickPanel_->hide();
             return;
         }
-        quickStatus_->clear();
-        const auto trayGeometry = tray_->geometry();
-        const auto anchor = trayGeometry.isValid() ? trayGeometry.center() : QCursor::pos();
+        quickPanel_->setStatus({});
         populateQuickPanel();
-        quickPanel_->ensurePolished();
-        auto *screen = QGuiApplication::screenAt(anchor);
-        const auto area = (screen ? screen : QGuiApplication::primaryScreen())->availableGeometry();
-        const int width = qMin(420, area.width());
-        const int height = qMin(qMax(220, quickItems_->sizeHint().height() + 78), area.height());
-        quickPanel_->resize(width, height);
-        const QRect icon = trayGeometry.isValid() ? trayGeometry : QRect(anchor, QSize(1, 1));
-        quickPanel_->openAtTray(TrayQuickPanel::menuPosition(area, icon, {width, height}));
+        const auto geometry = tray_->geometry();
+        quickPanel_->showByTray(geometry.isValid() ? geometry : QRect(QCursor::pos(), QSize(1, 1)));
         if (!preview_)
             refreshVisibleBrightness();
     }
@@ -1990,7 +1944,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
     {
         if (busy_)
         {
-            message("Wait for the current monitor operation to finish.");
+            message("Wait for the current monitor operation to finish.", Feedback::Persistent);
             showWindow();
             return;
         }
@@ -2065,12 +2019,15 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         const auto sheet = QString(R"QSS(
             QWidget#root, QWidget#workspaceHeader, QDialog#quickPanel { background: palette(window); }
             QWidget#workspaceFooter { background: %2; }
+            QWidget#feedbackBanner { background: %1; border-bottom: 1px solid palette(mid); }
             QDialog#quickPanel { border: 1px solid palette(mid); }
             QLabel#title { font-size: 14px; font-weight: 700; }
             QLabel#pageTitle { font-size: 28px; font-weight: 700; }
             QLabel#columnHeading, QLabel#trayHeading { font-size: 14px; font-weight: 700; }
             QLabel#section { font-size: 14px; font-weight: 600; }
-            QLabel#muted, QLabel#status { color: palette(placeholder-text); font-size: 12px; }
+            QLabel#muted { color: palette(placeholder-text); font-size: 12px; }
+            QLabel#status { color: palette(window-text); font-size: 13px; }
+            QToolButton#dismissFeedback { font-size: 18px; }
             QLabel#shortcutKey, QLabel#brightnessValue { font: 12px "%3"; }
             QLabel#shortcutKey, QLabel#actionArrow { color: palette(placeholder-text); }
             QLabel#actionArrow { font-size: 16px; }
@@ -2115,7 +2072,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
             QDialog#quickPanel QPushButton:hover:enabled { background: %4; }
             QWidget#root QPushButton#direct-input[lastSent=true],
             QDialog#quickPanel QPushButton#direct-input[lastSent=true] {
-                background: %1;
+                background: %1; color: palette(button-text);
             }
             QWidget#root QPushButton#textAction {
                 border: 1px solid transparent; border-radius: 0; background: transparent; padding: 0;
@@ -2132,6 +2089,8 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
                 border: 1px solid palette(highlight); font-weight: 600;
             }
             QWidget#root QPushButton#primary:focus { border-color: palette(window-text); }
+            QWidget#root QPushButton[switchAction=true]:focus,
+            QDialog#quickPanel QPushButton#direct-input:focus { border-color: palette(window-text); }
             QWidget#root QPushButton[iconOnly=true], QWidget#root QToolButton[iconOnly=true] {
                 border: 1px solid transparent; padding: 3px;
             }
@@ -2304,6 +2263,27 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         brand->addWidget(headerAppearance_);
         layout->addWidget(topBar);
         layout->addWidget(divider(Qt::Horizontal));
+        feedbackBanner_ = new QWidget;
+        feedbackBanner_->setObjectName("feedbackBanner");
+        auto *feedbackRow = new QHBoxLayout(feedbackBanner_);
+        feedbackRow->setContentsMargins(16, 4, 16, 4);
+        status_ = displayLabel({}, "status");
+        status_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        feedbackRow->addWidget(status_, 1);
+        auto *dismiss = new QToolButton;
+        dismiss->setObjectName("dismissFeedback");
+        dismiss->setText("×");
+        dismiss->setAccessibleName("Dismiss message");
+        dismiss->setToolTip("Dismiss message");
+        dismiss->setProperty("iconOnly", true);
+        dismiss->setFocusPolicy(Qt::StrongFocus);
+        dismiss->setFixedSize(32, 30);
+        feedbackRow->addWidget(dismiss, 0, Qt::AlignTop);
+        layout->addWidget(feedbackBanner_);
+        feedbackBanner_->hide();
+        feedbackTimer_.setSingleShot(true);
+        connect(dismiss, &QToolButton::clicked, this, &DesktopWindow::dismissFeedback);
+        connect(&feedbackTimer_, &QTimer::timeout, this, &DesktopWindow::dismissFeedback);
         controls_ = new QWidget;
         auto *body = new QHBoxLayout(controls_);
         body->setContentsMargins(0, 0, 24, 0);
@@ -2661,8 +2641,8 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
             }
         };
         updates->prepareInstall = [this] {
-            if (busy_) { message("Wait for the current monitor operation to finish before updating."); return false; }
-            if (monitorEditor_) { message("Save or cancel the monitor input edits before updating."); return false; }
+            if (busy_) { message("Wait for the current monitor operation to finish before updating.", Feedback::Persistent); return false; }
+            if (monitorEditor_) { message("Save or cancel the monitor input edits before updating.", Feedback::Persistent); return false; }
             captureDraft();
             if (dirty_) {
                 const auto choice = QMessageBox::question(this, "Install update", "Save your changes before updating?",
@@ -2732,14 +2712,6 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         addPage(settingsScroll_, "Settings");
         navigation_->setCurrentRow(0);
         layout->addWidget(controls_, 1);
-        status_ = new QLabel;
-        status_->setObjectName("status");
-        status_->setWordWrap(true);
-        status_->setTextFormat(Qt::PlainText);
-        status_->setFixedHeight(34);
-        status_->setMargin(10);
-        status_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-        layout->addWidget(status_);
         auto *footerBar = new QWidget;
         footerBar->setObjectName("workspaceFooter");
         auto *footer = new QHBoxLayout(footerBar);
@@ -2756,44 +2728,9 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         layout->addWidget(footerBar);
         tray_ = new QSystemTrayIcon(this);
         menu_ = new QMenu(this);
-        quickPanel_ = new TrayQuickPanel(this);
-        quickPanel_->setObjectName("quickPanel");
-        quickPanel_->setWindowTitle("LG Input Switch");
-        auto *quickLayout = new QVBoxLayout(quickPanel_);
-        auto *quickContent = new QWidget;
-        quickItems_ = new QVBoxLayout(quickContent);
-        quickItems_->setContentsMargins(0, 0, 4, 0);
-        quickItems_->setSizeConstraint(QLayout::SetMinimumSize);
-        auto *quickScroll = scrollPage(quickContent, "quickScroll");
-        quickScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        quickLayout->addWidget(quickScroll, 1);
-        quickStatus_ = new QLabel;
-        quickStatus_->setTextFormat(Qt::PlainText);
-        quickStatus_->setWordWrap(true);
-        quickStatus_->setObjectName("muted");
-        connect(quickPanel_, &QDialog::finished, quickStatus_, &QLabel::clear);
-        quickLayout->addWidget(quickStatus_);
-        auto *open = new QPushButton("Open LG Input Switch");
-        connect(open, &QPushButton::clicked, this, [this] { quickPanel_->hide(); showWindow(); });
-        quickLayout->addWidget(open);
+        quickPanel_ = new TrayQuickPanel(this, tray_, [this] { showWindow(); }, [this] { showQuickPanel(); });
         tray_->setContextMenu(menu_);
         tray_->setToolTip("LG Input Switch");
-        auto *trayClick = new QTimer(this);
-        trayClick->setSingleShot(true);
-        connect(trayClick, &QTimer::timeout, this, &DesktopWindow::showQuickPanel);
-        connect(tray_, &QSystemTrayIcon::activated, this, [this, trayClick](QSystemTrayIcon::ActivationReason reason) {
-            // Plasma may deliver two Trigger events instead of DoubleClick.
-            if (reason == QSystemTrayIcon::DoubleClick ||
-                (reason == QSystemTrayIcon::Trigger && trayClick->isActive())) {
-                trayClick->stop();
-                quickPanel_->hide();
-                showWindow();
-            } else if (reason == QSystemTrayIcon::Trigger) {
-                trayClick->start(QApplication::doubleClickInterval());
-            } else {
-                trayClick->stop();
-            }
-        });
         connect(tray_, &QSystemTrayIcon::messageClicked, this, [this] {
             if (notificationPage_) {
                 for (int index = 0; index < tabs_->count(); ++index)
@@ -2806,7 +2743,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
             if (tray_->isVisible() && QSystemTrayIcon::isSystemTrayAvailable())
                 hide();
             else
-                message("This desktop has no system tray. Keep the window open or close it to quit.");
+                message("This desktop has no system tray. Keep the window open or close it to quit.", Feedback::Persistent);
         });
         rebuildProfileTabs();
         populateProfile();
@@ -2863,7 +2800,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
                 for (auto &a : p.actions) { a.inputs.remove(id); a.missingInputs.remove(id); }
             } else {
                 populateMembers();
-                message("Keep at least one monitor assigned to this profile.");
+                message("Keep at least one monitor assigned to this profile.", Feedback::Persistent);
                 return;
             }
             dirty();
@@ -2894,7 +2831,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
             for (const auto &p : draft_.profiles)
                 if (p.id != activeId_ && p.name == name)
                 {
-                    message("Choose a unique profile name.");
+                    message("Choose a unique profile name.", Feedback::Persistent);
                     return;
                 }
             active().name = name;
@@ -2976,9 +2913,10 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
             if (path.isEmpty())
                 return;
             QString error;
-            message(SaveDesktopDiagnostics(path, diagnosticReport_->toPlainText(), error)
-                        ? "Diagnostic report saved."
-                        : "Could not save report: " + error);
+            if (SaveDesktopDiagnostics(path, diagnosticReport_->toPlainText(), error))
+                message("Diagnostic report saved.");
+            else
+                message("Could not save report: " + error, Feedback::Persistent);
         });
         auto recordingChanged = [this](QWidget *current) {
             bool capture = false;
@@ -3027,7 +2965,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         else if (preview_)
             message("Design preview · no settings are saved and no hardware commands are sent.");
         if (!warning.isEmpty())
-            QTimer::singleShot(100, this, [this, warning] { message(warning); });
+            QTimer::singleShot(100, this, [this, warning] { message(warning, Feedback::Persistent); });
     }
     ~DesktopWindow() override
     {
@@ -3045,6 +2983,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
     void capture(const QString &directory)
     {
         QDir().mkpath(directory);
+        dismissFeedback();
         if (preview_)
         {
             const auto snapshot = diagnosticSnapshot();
@@ -3127,8 +3066,11 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
                 updateActions();
                 qApp->processEvents();
                 QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-                message("Design preview · no settings are saved and no monitor commands are sent.");
                 grab().save(directory + "/profiles-" + mode + ".png");
+                message("Could not switch the Dell UltraSharp. Check the connection and retry.", Feedback::Persistent);
+                qApp->processEvents();
+                grab().save(directory + "/workspace-feedback-" + mode + ".png");
+                dismissFeedback();
                 editProfile_->setChecked(true);
                 qApp->processEvents();
                 QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -3139,6 +3081,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
                 grab().save(directory + "/profiles-" + mode + "-compact.png");
                 resize(normalSize);
                 editProfile_->setChecked(false);
+                dismissFeedback();
                 qApp->processEvents();
             }
         }
@@ -3201,7 +3144,7 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     app.setOrganizationName("LGInputSwitch");
     app.setApplicationName("LGInputSwitchDesktop");
-    app.setApplicationVersion("2.0.0-beta.1");
+    app.setApplicationVersion(LG_APPLICATION_VERSION);
     app.setDesktopFileName("lginputswitch");
     app.setQuitOnLastWindowClosed(false);
     QCommandLineParser parser;

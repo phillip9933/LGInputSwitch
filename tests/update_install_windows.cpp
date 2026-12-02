@@ -14,6 +14,14 @@ static bool waitFor(const QString &path) {
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     const auto arguments = app.arguments();
+    if (argc == 2 && arguments.at(1) == "--require-elevated") {
+        check(!WindowsUpdateAllowed(), "Elevated test must run with an elevated token");
+        QString error;
+        check(!StartWindowsUpdate({}, {}, error) && error == WindowsUpdatePrivilegeMessage,
+              "Elevated updater failed to reject installation before staging");
+        std::cout << "Elevated installation refused before staging\n";
+        return 0;
+    }
     if (argc == 3 && arguments.at(1) == "--apply-update")
         return ApplyWindowsUpdate(arguments.at(2));
     if (argc == 5 && arguments.at(1) == "--simulate-update") {
@@ -31,16 +39,11 @@ int main(int argc, char **argv) {
     check(argc == 2, "Candidate argument missing");
     const auto candidate = arguments.at(1);
     check(WindowsExecutableVersion(candidate) == "99.0.0", "Candidate version could not be read");
-    if (!WindowsUpdateAllowed()) {
-        QString error;
-        check(!StartWindowsUpdate({}, candidate, error) && error == WindowsUpdatePrivilegeMessage,
-              "Elevated updater failed to reject installation before staging");
-        std::cout << "Elevated installation blocked. Replacement and rollback require a standard user.\n";
-        return 0;
-    }
+    check(WindowsUpdateAllowed(), "Replacement and rollback must run with a standard user token");
     for (const QString mode : {QString("success"), QString("tamper"), QString("crash")}) {
         const bool tamper = mode == "tamper", rollback = mode != "success";
-        QTemporaryDir temp;
+        QTemporaryDir temp(QCoreApplication::applicationDirPath() + "/update-case-XXXXXX");
+        check(temp.isValid(), "Could not create updater fixture directory");
         const auto directory = temp.filePath(QString::fromUtf8("portable app \xe6\x97\xa5"));
         check(QDir().mkpath(directory), "Fixture directory unavailable");
         const auto target = directory + "/portable-current.exe";
