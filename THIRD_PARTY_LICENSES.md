@@ -34,6 +34,14 @@ This project incorporates or was inspired by the following:
 - The reply is retained as historical permission context, not a named MIT/AGPL grant.
   No license is assigned to upstream-owned code by this project.
 
+## Intel Graphics Control Library (IGCL)
+
+- The Windows Intel adapter uses public API definitions and the driver installed
+  on the system. The app does not distribute Intel's SDK headers, wrapper or DLL.
+- References: [Intel public specification](https://intel.github.io/drivers.gpu.control-library/Control/api.html)
+  and [Jason7536/lg-input-switch](https://github.com/Jason7536/lg-input-switch)
+  for the reported LG I²C offset behavior. No source was copied from that project.
+
 ## DDC/CI references (documentation only)
 - ddcutil documentation/wiki
 - General DDC/CI notes (e.g., VCP codes, timing)

@@ -732,8 +732,11 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
             method->setVisible(newMonitor && alternate && advanced->isChecked());
             methodNote->setVisible(newMonitor && !alternate && !target.inputProfile.isEmpty());
             if (newMonitor && (!alternate || !advanced->isChecked()))
-                method->setCurrentIndex(method->findData(alternate && !target.inputProfile.isEmpty()
-                                                             ? "lg" : "standard"));
+            {
+                const bool prefersAlternate = alternate && !UsesIntelIgcl(target.hardware) &&
+                                              !target.inputProfile.isEmpty();
+                method->setCurrentIndex(method->findData(prefersAlternate ? "lg" : "standard"));
+            }
         };
         connect(choice, &QComboBox::currentIndexChanged, &dialog, methodVisibility);
         connect(advanced, &QCheckBox::toggled, &dialog, methodVisibility);
@@ -3091,6 +3094,8 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
 int main(int argc, char **argv)
 {
 #ifdef Q_OS_WIN
+    if (argc > 1 && std::strcmp(argv[1], "--intel-lg-switch") == 0)
+        return RunIntelLgSwitch(argc, argv);
     if (argc == 5 && std::strcmp(argv[1], "--windows-brightness") == 0)
     {
         QCoreApplication app(argc, argv);
@@ -3103,15 +3108,18 @@ int main(int argc, char **argv)
                          .toJson(QJsonDocument::Compact).constData();
         return 0;
     }
+    const bool intelOnly = argc == 7 && std::strcmp(argv[6], "--intel-only") == 0;
     if ((argc == 2 && std::strcmp(argv[1], "--windows-discovery") == 0) ||
         (argc == 4 && std::strcmp(argv[1], "--windows-input-probe") == 0) ||
-        ((argc == 5 || argc == 6) && std::strcmp(argv[1], "--windows-switch") == 0))
+        ((argc == 5 || argc == 6 || intelOnly) && std::strcmp(argv[1], "--windows-switch") == 0))
     {
         QCoreApplication app(argc, argv);
         const auto arguments = app.arguments();
         const auto result = argc == 2 ? ProbeNativeWindowsDiscovery()
             : argc == 4 ? ProbeNativeWindowsCapabilities(arguments[2], arguments[3])
-                        : ProbeNativeWindowsSwitch(arguments[2], arguments[3], arguments[4], arguments.value(5));
+                        : ProbeNativeWindowsSwitch(arguments[2], arguments[3], arguments[4],
+                                                   arguments.value(5), intelOnly ? NativeSwitchScope::IntelAlternate
+                                                                                 : NativeSwitchScope::Any);
         std::cout << QJsonDocument(result).toJson(QJsonDocument::Compact).constData();
         return 0;
     }

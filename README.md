@@ -35,7 +35,9 @@ Back up your settings and quit the app before upgrading.
 
 Monitor support varies, and advertised inputs can be incomplete. Linux testing
 has focused on CachyOS with KDE Plasma. Windows hardware coverage is limited.
-Intel uses standard DDC/CI. Use input codes that your monitor supports.
+Intel uses standard DDC/CI by default. Directly connected LG monitors that
+require alternate switching can use [Intel IGCL for hardware testing](docs/desktop-ui.md#intel-igcl-hardware-test).
+Use input codes that your monitor supports.
 
 ## Help and development
 

@@ -73,5 +73,7 @@ QJsonObject SafeMonitorHardware(const QJsonObject &hardware)
         result["adapter_kind"] = adapter;
     if (adapter == "nvidia" && hardware["nvidia_ddc"].toBool())
         result["nvidia_ddc"] = true;
+    if (adapter == "intel" && hardware["intel_igcl"].toBool())
+        result["intel_igcl"] = true;
     return result;
 }

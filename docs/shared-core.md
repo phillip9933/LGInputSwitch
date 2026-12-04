@@ -11,7 +11,8 @@ connection, then sends its command through the selected platform transport. Grou
 actions retain per-monitor results and retry only failed members.
 
 - Windows AMD connections use `AdlTransport` and the installed AMD driver.
-- Native Windows connections use the bounded Windows DDC/CI child-process path.
+- Native Windows connections use a bounded child process. Standard switching uses
+  Windows DDC/CI. Compatible NVIDIA and Intel connections can send the LG alternate command.
 - Linux uses the installed ddcutil through `DdcutilTransport` and bounded processes.
 - The CLI uses the portable command/cycle helpers and the Linux transport directly.
 
@@ -20,7 +21,11 @@ actions retain per-monitor results and retry only failed members.
 selected target; adapter/display indices and Linux display/bus selectors are not
 interchanged. Commands keep full unsigned values until validation. LG alternate
 `0xF4` commands retain their custom source; standard `0x60` writes use source `0x51`.
-Native Windows connections cannot express LG's custom source address.
+The standard Windows DDC/CI API has no custom source address. The NVIDIA and
+Intel driver backends use the configured source address for LG alternate switching.
+The [Intel IGCL adapter](../platform/windows/intel_igcl.cpp) checks the display
+against the active Windows configuration before writing. See the
+[Intel hardware test](desktop-ui.md#intel-igcl-hardware-test) for the privilege boundary.
 
 Results distinguish invalid arguments, backend failure and command sent without
 physical readback verification. `OrderInputs` retains configured enabled labels,

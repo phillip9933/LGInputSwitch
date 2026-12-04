@@ -181,18 +181,13 @@ A uniquely matched AMD connection retains AMD raw access. Supported NVIDIA
 connections appear with an **NVIDIA** label and can use **LG alternate (0xF4)** via
 the installed NVIDIA driver. The app requires a uniquely mapped NVIDIA output.
 Availability and switching should be verified on the actual display and cable.
-Intel PCI adapters are identified explicitly as **Intel · Standard DDC/CI**.
-Their standard input switching, brightness and capability reports use the native
-Windows monitor API. Diagnostics retain the Intel adapter category. Linux uses
-the existing ddcutil backend for Intel outputs.
-
-Intel LG alternate-command support is still pending. Intel's
-[IGCL I²C API](https://intel.github.io/drivers.gpu.control-library/Control/api.html#ctli2caccess)
-documents administrator privileges for writes. Before adding that backend, verify
-the custom source-address packet behavior on HDMI and DisplayPort, match IGCL
-outputs to Windows adapter/display identifiers, and isolate any required
-privileged operation from the tray app. Current Intel routes reject LG alternate
-commands with an explicit message. Hardware testing remains required.
+Intel displays use standard DDC/CI for input switching, brightness and
+capability reports. A display that Windows and the Intel driver both identify
+as the same active HDMI or DisplayPort target can show **Intel IGCL**.
+For that connection, **LG alternate (0xF4)** is also available. The Intel driver
+requires administrator rights for I²C writes. For a hardware test, use the
+one-shot command below. The tray app does not request elevation.
+Linux uses ddcutil for Intel outputs.
 
 Other connections are labeled **Standard DDC/CI** and use Windows' monitor API for explicit standard
 `0x60` input writes. The native path does not require an AMD GPU or an added
@@ -222,6 +217,60 @@ product code. It reports these hardware fields for Windows displays even when
 the app cannot select them. Raw EDID, arbitrary model text, interface paths,
 serials and local identity hashes remain excluded. Standard DDC/CI reads can
 succeed through a dock without proving support for LG's alternate writes.
+
+### Intel IGCL hardware test
+
+Use a Windows test build that includes IGCL support and the Intel graphics
+driver. Connect the LG monitor directly to an Intel HDMI or DisplayPort output.
+Use a second connected input. Make sure you can return to the Windows input
+with the monitor's own controls. Enable DDC/CI if the monitor has that option.
+
+1. Open PowerShell as an administrator. Set `$app` to the full path of the test
+   EXE. List the eligible monitors. This check does not change an input.
+
+   ```powershell
+   $app = "C:\Path\To\LGInputSwitchDesktop.exe"
+   $routes = (& $app --windows-discovery | ConvertFrom-Json).monitors
+   $routes | Where-Object { $_.hardware.intel_igcl -eq $true } |
+       Format-Table -Property windows_display, label, identity -AutoSize -Wrap
+   ```
+
+2. Match the label and Windows display name to your LG monitor. If the monitor
+   is absent, stop and share a reviewed report from **Settings → Diagnostics**.
+   Otherwise, set `$display` to its Windows display name. Set `$inputCode` to your
+   monitor's **LG alternate** code for the other connected input. The example
+   display name and code are specific to the example. Replace both.
+
+   ```powershell
+   $display = '\\.\DISPLAY2'
+   $inputCode = '0xD0'
+   $monitor = $routes | Where-Object { $_.windows_display -eq $display -and
+                                       $_.hardware.intel_igcl -eq $true }
+   if (@($monitor).Count -eq 1) {
+       & $app --intel-lg-switch $monitor.windows_display $monitor.identity $inputCode |
+           Out-String
+   }
+   ```
+
+   The command uses source `0x50`. If your existing LG configuration uses a
+   different source, append that source after `$inputCode`. This command does
+   one alternate write through IGCL. A successful response confirms the driver
+   accepted it. Check whether the screen actually switched.
+
+3. Report the physical result, the monitor model, the Intel GPU and driver
+   version, the connection type, the input code, and the switch result.
+   Review any **Settings → Diagnostics** output before sharing it. Keep the
+   discovery table and its monitor identity values private.
+
+The app checks the current Windows device path and matches the adapter LUID
+and target ID against the Intel driver's active outputs before each write.
+It stops on an ambiguous or changed connection. The Intel DLL is loaded from
+Windows System32. The one-shot command runs the same native write in a bounded
+child process, without starting the tray or opening the application settings.
+The IGCL API takes the source byte as the I²C offset for this command. This
+behavior still needs hardware validation on HDMI and DisplayPort.
+See [Intel's IGCL documentation](https://intel.github.io/drivers.gpu.control-library/Control/api.html#ctli2caccess)
+and [Microsoft's display configuration API](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-querydisplayconfig).
 
 ### Settings and migration
 

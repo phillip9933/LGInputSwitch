@@ -79,7 +79,8 @@ Discovery MergeWindowsDiscovery(Discovery amd, const Discovery &native)
 }
 lg::SwitchResult DispatchNativeWindowsInput(const DesktopConfig &config, const QString &code,
                                           const Discovery &live, const NativeMonitorWriter &write,
-                                          const NvidiaMonitorWriter &writeNvidia)
+                                          const AlternateMonitorWriter &writeNvidia,
+                                          const AlternateMonitorWriter &writeIntel, NativeSwitchScope scope)
 {
     unsigned int value = 0;
     if (config.transport != WindowsDdcTransport ||
@@ -97,20 +98,27 @@ lg::SwitchResult DispatchNativeWindowsInput(const DesktopConfig &config, const Q
         return {lg::SwitchStatus::TransportFailure, 1167,
                 "Windows monitor disconnected, changed or ambiguous. Refresh and reconnect it."};
     const auto &target = matches.front();
+    if (scope == NativeSwitchScope::IntelAlternate &&
+        (config.method != "lg" || target.hardware["adapter_kind"] != "intel"))
+        return {lg::SwitchStatus::InvalidArgument, 87,
+                "This command requires LG alternate switching on an Intel display."};
     if (config.method == "lg")
     {
         unsigned int address = 0;
         if (!ParseInputValue(config.source.toStdString(), 0xff, address))
             return {lg::SwitchStatus::InvalidArgument, 87, "Invalid LG source address."};
+        const lg::InputCommand command{address, 0xf4u, value};
         if (target.hardware["adapter_kind"] == "intel")
-            return {lg::SwitchStatus::InvalidArgument, 50,
-                    "Intel supports standard DDC/CI on this path. LG alternate commands are not yet "
-                    "implemented for Intel. Select Standard only if your monitor supports it."};
+        {
+            if (writeIntel)
+                return writeIntel(target, command);
+            return {lg::SwitchStatus::TransportFailure, 50, "Intel IGCL writer unavailable."};
+        }
         if (target.hardware["adapter_kind"] != "nvidia" || !writeNvidia)
             return {lg::SwitchStatus::InvalidArgument, 50,
                     "This connection cannot send LG alternate commands with a custom source address. "
-                    "Use a supported AMD or NVIDIA output."};
-        return writeNvidia(target, {address, 0xf4u, value});
+                    "Use an alternate-capable display connection."};
+        return writeNvidia(target, command);
     }
     if (!write)
         return {lg::SwitchStatus::InvalidArgument, 87, "Windows DDC/CI writer unavailable."};
@@ -123,9 +131,12 @@ lg::SwitchResult DispatchNativeWindowsInput(const DesktopConfig &config, const Q
 #include <physicalmonitorenumerationapi.h>
 #include <setupapi.h>
 #include <algorithm>
+#include <iostream>
 #include <memory>
 #include <vector>
 #include "nvapi_ddc.h"
+#include "process.h"
+#include "../platform/windows/intel_igcl.h"
 
 namespace
 {
@@ -177,6 +188,7 @@ struct NativeRecord
 {
     DesktopMonitor target;
     HMONITOR handle = nullptr;
+    QString monitorInterface;
 };
 struct Inventory
 {
@@ -248,7 +260,7 @@ BOOL CALLBACK ReadDisplay(HMONITOR handle, HDC, LPRECT, LPARAM raw)
     if (target.hardware["adapter_kind"] == "intel")
         target.label.replace(" · Standard DDC/CI", " · Intel · Standard DDC/CI");
     target.inputProfile = target.hardware["input_profile"].toString();
-    inventory.records.push_back({target, handle});
+    inventory.records.push_back({target, handle, QString::fromWCharArray(device.DeviceID)});
     return TRUE;
 }
 Inventory ReadInventory()
@@ -311,6 +323,9 @@ QJsonObject ProbeNativeWindowsDiscovery()
     const bool hasNvidia = std::any_of(inventory.records.cbegin(), inventory.records.cend(),
         [](const auto &record) { return record.target.hardware["adapter_kind"] == "nvidia"; });
     const auto nvidia = hasNvidia ? std::make_unique<NvidiaDdc>() : nullptr;
+    const bool hasIntel = std::any_of(inventory.records.cbegin(), inventory.records.cend(),
+        [](const auto &record) { return record.target.hardware["adapter_kind"] == "intel"; });
+    const auto intel = hasIntel ? std::make_unique<lg::IntelIgcl>() : nullptr;
     QJsonArray monitors;
     for (const auto &record : inventory.records)
     {
@@ -319,6 +334,12 @@ QJsonObject ProbeNativeWindowsDiscovery()
         {
             target.hardware["nvidia_ddc"] = true;
             target.label.replace(" · Standard DDC/CI", " · NVIDIA");
+        }
+        if (intel && target.hardware["adapter_kind"] == "intel" && target.hardware["edid_valid"].toBool() &&
+            intel->hasOutput(target.nativeDisplay.toStdWString(), record.monitorInterface.toStdWString()))
+        {
+            target.hardware["intel_igcl"] = true;
+            target.label.replace(" · Intel · Standard DDC/CI", " · Intel IGCL");
         }
         monitors.append(QJsonObject{{"label", target.label}, {"identity", target.identity},
                                     {"windows_display", target.nativeDisplay}, {"hardware", target.hardware}});
@@ -366,7 +387,7 @@ QJsonObject ProbeNativeWindowsCapabilities(const QString &display, const QString
     return result;
 }
 QJsonObject ProbeNativeWindowsSwitch(const QString &display, const QString &identity, const QString &code,
-                                     const QString &source)
+                                     const QString &source, NativeSwitchScope scope)
 {
     DesktopConfig config;
     config.transport = WindowsDdcTransport;
@@ -395,8 +416,34 @@ QJsonObject ProbeNativeWindowsSwitch(const QString &display, const QString &iden
             if (!output)
                 return {lg::SwitchStatus::TransportFailure, 50, "NVIDIA display output is unavailable or ambiguous."};
             return nvidia.send(output, command);
-        });
+        },
+        [&](const DesktopMonitor &target, const lg::InputCommand &command) -> lg::SwitchResult {
+            const auto *record = Selected(inventory, target.nativeDisplay, target.identity);
+            if (!record || !record->target.hardware["edid_valid"].toBool())
+                return {lg::SwitchStatus::TransportFailure, ERROR_DEVICE_NOT_CONNECTED,
+                        "Intel IGCL requires a uniquely identified active monitor."};
+            const lg::IntelIgcl intel;
+            return intel.send(target.nativeDisplay.toStdWString(), record->monitorInterface.toStdWString(), command);
+        }, scope);
     return {{"sent", result.sent()}, {"native_code", result.nativeCode}, {"detail", QString::fromStdString(result.detail)}};
+}
+
+int RunIntelLgSwitch(int argc, char **argv)
+{
+    if (argc != 5 && argc != 6)
+        return 2;
+    QCoreApplication app(argc, argv);
+    const auto arguments = app.arguments();
+    const auto probe = RunDesktopProcess(QCoreApplication::applicationFilePath(),
+        {"--windows-switch", arguments[2], arguments[3], arguments[4],
+         arguments.value(5, QStringLiteral("0x50")), "--intel-only"}, 10000);
+    if (probe.status != "finished" || probe.exitCode != 0)
+    {
+        std::cerr << "Intel switch " << probe.status.toStdString() << "; physical switch unverified.\n";
+        return 1;
+    }
+    std::cout << probe.output.constData() << '\n';
+    return QJsonDocument::fromJson(probe.output).object()["sent"].toBool() ? 0 : 1;
 }
 
 QJsonObject ProbeNativeWindowsBrightness(const QString &display, const QString &identity, int percent)

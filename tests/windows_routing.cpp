@@ -2,6 +2,7 @@
 #include "../desktop/input_models.h"
 #include "../desktop/monitor_identity.h"
 #include "../desktop/diagnostics.h"
+#include "../platform/windows/intel_igcl_abi.h"
 #include <iostream>
 
 static void check(bool value, const char *message)
@@ -19,6 +20,21 @@ int main(int argc, char **argv)
     check(SafeMonitorHardware({{"adapter_kind", "intel"}, {"serial", "private"}}) ==
               QJsonObject{{"edid_valid", false}, {"adapter_kind", "intel"}},
           "Intel diagnostic metadata was dropped or leaked identifying fields");
+    const auto encoded = lg::igcl::EncodeAlternateWrite({0x50, 0xf4, 0x1234});
+    const std::array<std::uint8_t, 6> expected{0x84, 0x03, 0xf4, 0x12, 0x34, 0x6b};
+    check(encoded && encoded->address == 0x6e && encoded->offset == 0x50 &&
+              encoded->operation == 2 && encoded->dataSize == expected.size() &&
+              std::equal(expected.begin(), expected.end(), encoded->data),
+          "IGCL request changed the destination, source, payload, or checksum");
+    check(!lg::igcl::EncodeAlternateWrite({0x51, 0x60, 0x11}) &&
+              !lg::igcl::EncodeAlternateWrite({0x150, 0xf4, 0x90}) &&
+              !lg::igcl::EncodeAlternateWrite({0x50, 0xf4, 0x10000}),
+          "IGCL alternate writer accepted an unrelated or out-of-range command");
+    const auto safeIntel = SafeMonitorHardware({{"adapter_kind", "intel"}, {"intel_igcl", true},
+                                                {"monitorInterface", "private"}, {"target_luid", "private"}});
+    check(safeIntel == QJsonObject{{"edid_valid", false}, {"adapter_kind", "intel"}, {"intel_igcl", true}} &&
+              !SafeMonitorHardware({{"adapter_kind", "nvidia"}, {"intel_igcl", true}}).contains("intel_igcl"),
+          "IGCL diagnostics leaked route identifiers or accepted a different vendor");
     const QString name = "\\\\.\\DISPLAY6", identity(64, 'a');
     const QJsonObject record{{"windows_display", name}, {"identity", identity},
                              {"label", "LG monitor · Display 6 · Standard DDC/CI"},
@@ -122,5 +138,38 @@ int main(int argc, char **argv)
     check(!result.sent() && result.detail.find("Intel") != std::string::npos &&
               sends == beforeIntel + 1 && nvidiaSends == 1,
           "Intel alternate switching silently sent a different command");
+    check(!SupportsLgAlternate(intel.monitors[0]), "Intel standard route advertised alternate access");
+    intel.monitors[0].hardware["intel_igcl"] = true;
+    check(SupportsLgAlternate(intel.monitors[0]), "IGCL output did not advertise alternate access");
+    int intelSends = 0;
+    const auto intelWrite = [&](const DesktopMonitor &target, const lg::InputCommand &command) {
+        ++intelSends;
+        check(target.nativeDisplay == name && target.identity == identity &&
+                  command.sourceAddress == 0x50 && command.featureCode == 0xf4 && command.value == 0x90,
+              "Intel received the wrong display or alternate command");
+        return lg::SwitchResult{lg::SwitchStatus::TransportFailure, 0x40000006, "Synthetic IGCL permission failure"};
+    };
+    result = DispatchNativeWindowsInput(config, "0x90", intel, write, rawWrite, intelWrite);
+    check(!result.sent() && result.nativeCode == 0x40000006 && intelSends == 1 &&
+              sends == beforeIntel + 1 && nvidiaSends == 1,
+          "An Intel permission failure retried or switched through a different transport");
+    const auto scope = NativeSwitchScope::IntelAlternate;
+    config.method = "standard";
+    check(!DispatchNativeWindowsInput(config, "0x11", intel, write, rawWrite, intelWrite, scope).sent() &&
+              sends == beforeIntel + 1 && intelSends == 1,
+          "The one-shot Intel mode allowed a standard write");
+    config.method = "lg";
+    check(!DispatchNativeWindowsInput(config, "0x90", nvidia, write, rawWrite, intelWrite, scope).sent() &&
+              nvidiaSends == 1,
+          "The one-shot Intel mode allowed an NVIDIA write");
+    result = DispatchNativeWindowsInput(config, "0x90", intel, write, rawWrite, intelWrite, scope);
+    check(!result.sent() && result.nativeCode == 0x40000006 && intelSends == 2,
+          "The one-shot Intel mode did not reach the Intel driver");
+    auto ambiguousIntel = intel;
+    ambiguousIntel.monitors.push_back(intel.monitors[0]);
+    check(!DispatchNativeWindowsInput(config, "0x90", ambiguousIntel, write, rawWrite, intelWrite).sent() &&
+              !DispatchNativeWindowsInput(config, "0x90", displaylink, write, rawWrite, intelWrite).sent() &&
+              intelSends == 2 && nvidiaSends == 1 && sends == beforeIntel + 1,
+          "An ambiguous Intel target or DisplayLink route reached an alternate writer");
     std::cout << "Native Windows discovery, route isolation and write policy checks passed\n";
 }

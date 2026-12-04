@@ -110,6 +110,14 @@ int main(int argc, char **argv)
               dockMonitor["target"].toObject()["windows_display"] == "\\\\.\\DISPLAY6" &&
               dockMonitor["lg_alternate_transport_supported"] == false,
           "Dock diagnostics lost route/model information or leaked private identity fields");
+    snapshot.monitors.front().hardware["adapter_kind"] = "intel";
+    snapshot.monitors.front().hardware["intel_igcl"] = true;
+    const auto intelReport = FormatDesktopDiagnostics(snapshot, {}, true);
+    const auto intelMonitor = QJsonDocument::fromJson(intelReport.toUtf8())
+                                  .object()["profile_monitors"].toArray()[0].toObject();
+    Check(!intelReport.contains("PRIVATE") && intelMonitor["hardware"].toObject()["intel_igcl"] == true &&
+              intelMonitor["lg_alternate_transport_supported"] == true,
+          "Diagnostics lost Intel alternate support or exported private information");
     snapshot.monitors.clear();
     const auto report = QJsonDocument::fromJson(text.toUtf8()).object();
     Check(report["source_address"] == "invalid" && report["settings_unsaved"].toBool(),

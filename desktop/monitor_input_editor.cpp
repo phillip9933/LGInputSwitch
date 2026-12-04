@@ -48,10 +48,13 @@ MonitorInputEditor::MonitorInputEditor(QWidget *parent, SavedMonitor next, const
     if (connection.available && connection.target.hardware["nvidia_ddc"].toBool())
         methodHint->setText("LG alternate uses the NVIDIA driver for this display. Standard DDC/CI "
                             "is also available for monitors with standard input switching.");
+    else if (connection.available && UsesIntelIgcl(connection.target.hardware))
+        methodHint->setText("LG alternate uses Intel IGCL for this display. Intel requires administrator "
+                            "rights for writes. See the Intel validation instructions. "
+                            "Standard DDC/CI remains available.");
     else if (connection.available && connection.target.hardware["adapter_kind"] == "intel")
-        methodHint->setText("This Intel connection uses standard DDC/CI for input switching and brightness. "
-                            "LG alternate switching is not yet implemented for Intel. "
-                            "Use Standard only if your monitor supports standard input commands.");
+        methodHint->setText("This Intel connection uses standard DDC/CI. LG alternate needs an active "
+                            "display that the Intel driver can match.");
     else if (connection.available && connection.target.transport == WindowsDdcTransport)
         methodHint->setText("This connection supports standard DDC/CI (0x60). LG alternate switching "
             "needs a custom source address that Windows DDC/CI cannot send through this connection. "
