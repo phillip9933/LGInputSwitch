@@ -2,6 +2,7 @@ name: Build LGInputSwitch
 on:
   push:
     branches: [ "main" ]
+    tags: [ "*-beta.*" ]
   pull_request:
   workflow_call:
 permissions:
@@ -129,6 +130,8 @@ jobs:
         if ($version -ne $expectedVersion) { throw "Wrong product version: $version" }
         $process = Start-Process -FilePath $executable -ArgumentList '--version' -Wait -PassThru
         if ($process.ExitCode -ne 0) { throw 'Portable version check failed' }
+        $process = Start-Process -FilePath $executable -ArgumentList '--intel-lg-switch' -Wait -PassThru
+        if ($process.ExitCode -ne 2) { throw 'Intel switch did not reject missing arguments' }
         $process = Start-Process -FilePath $executable -ArgumentList '--preview','--screenshot-dir','packaged-previews' -Wait -PassThru
         if ($process.ExitCode -ne 0 -or !(Test-Path packaged-previews/desktop-dark.png)) { throw 'Portable preview failed' }
         $process = Start-Process -FilePath $executable -ArgumentList '--licenses','packaged-notices.txt' -Wait -PassThru
