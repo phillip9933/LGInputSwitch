@@ -218,6 +218,25 @@ the app cannot select them. Raw EDID, arbitrary model text, interface paths,
 serials and local identity hashes remain excluded. Standard DDC/CI reads can
 succeed through a dock without proving support for LG's alternate writes.
 
+### AMD input switching test
+
+Use the Windows beta with a direct connection from the AMD computer to the LG monitor.
+Start on USB-C for the 49BQ95C-W test. Make sure the device on HDMI 2 supplies a video signal.
+Check that you can use the monitor controls to return to USB-C.
+
+1. Open **Settings → Diagnostics → Test AMD input switching…**.
+2. Select the LG monitor and **HDMI 2**. Select **AMD DDC2 · LG alternate**.
+3. Select **Switch once**. Record whether the picture changes. If it does, use the monitor controls to return to USB-C.
+4. Repeat the test with **Windows DDC/CI · Standard**. For a comparison, you can also select **AMD default · LG alternate**.
+5. Before you quit the app, select **Create report** and then **Save report…** under **Diagnostics**.
+6. Review the file before you share it. Include the physical result for each method.
+
+The test also supports HDMI 1. A driver can accept a command without a change on the screen.
+If the list is empty, check the connection and refresh the monitors. The test requires a unique LG monitor identity.
+The app keeps the last six tests in memory until you quit. The report includes these tests under
+`amd_input_tests`, independent of the selected profile. The test does not save a new switching method.
+Quit the beta and start your original EXE to return to the stable version.
+
 ### Intel IGCL hardware test
 
 Use a Windows test build that includes IGCL support and the Intel graphics

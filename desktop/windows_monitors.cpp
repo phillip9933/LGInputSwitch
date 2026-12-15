@@ -386,6 +386,23 @@ QJsonObject ProbeNativeWindowsCapabilities(const QString &display, const QString
         result["input_profile"] = hardware["input_profile"];
     return result;
 }
+// ADL indices and Windows display numbers are unrelated. Require one live EDID match.
+std::optional<int> ProbeAmdStandardSwitch(const QString &identity, unsigned int value)
+{
+    if (identity.isEmpty() || (value != 0x11 && value != 0x12))
+        return {};
+    const auto inventory = ReadInventory();
+    const auto *record = Selected(inventory, {}, identity);
+    PhysicalMonitor physical;
+    if (!record || record->target.hardware["adapter_kind"] != "amd" ||
+        !record->target.hardware["edid_valid"].toBool() || !physical.acquire(record->handle))
+        return {};
+    if (SetVCPFeature(physical.value.hPhysicalMonitor, 0x60, value))
+        return 0;
+    const int error = int(GetLastError());
+    return error ? error : -1;
+}
+
 QJsonObject ProbeNativeWindowsSwitch(const QString &display, const QString &identity, const QString &code,
                                      const QString &source, NativeSwitchScope scope)
 {

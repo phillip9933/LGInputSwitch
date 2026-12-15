@@ -27,6 +27,13 @@ The [Intel IGCL adapter](../platform/windows/intel_igcl.cpp) checks the display
 against the active Windows configuration before writing. See the
 [Intel hardware test](desktop-ui.md#intel-igcl-hardware-test) for the privilege boundary.
 
+The [AMD input test](../desktop/amd_input_test.cpp) uses a separate process with a 15-second timeout.
+It checks the live LG identity and AMD route before each write. The two AMD options send the same
+HDMI command. Only the DDC2 test sets [ADL_DDC_OPTION_SWITCHDDC2](https://gpuopen-librariesandsdks.github.io/adl/group__define__misc.html).
+The Windows test requires a unique matching EDID on an AMD output and uses standard VCP 0x60.
+No test selects a raw I²C bus or retries a write. The [test report](desktop-ui.md#amd-input-switching-test)
+excludes the local identity hash and monitor name.
+
 Results distinguish invalid arguments, backend failure and command sent without
 physical readback verification. `OrderInputs` retains configured enabled labels,
 then appends remaining enabled inputs alphabetically. `CycleInputs` commits the

@@ -7,7 +7,7 @@ namespace
 ADL_MAIN_MALLOC_CALLBACK allocate = nullptr;
 int createStatus = 0, writeStatus = 0, creates = 0, destroys = 0, writes = 0;
 std::array<unsigned char, 8> lastPacket{};
-int lastAdapter = -1, lastDisplay = -1;
+int lastAdapter = -1, lastDisplay = -1, lastOption = -1;
 } // namespace
 #define EXPORT extern "C" __declspec(dllexport)
 EXPORT void FakeSetStatus(int create, int write)
@@ -25,7 +25,7 @@ EXPORT const unsigned char *FakePacket()
 }
 EXPORT int FakeTarget(int index)
 {
-    return index == 0 ? lastAdapter : lastDisplay;
+    return index == 0 ? lastAdapter : index == 1 ? lastDisplay : lastOption;
 }
 EXPORT int ADL_Main_Control_Create(ADL_MAIN_MALLOC_CALLBACK callback, int connected)
 {
@@ -64,9 +64,10 @@ EXPORT int ADL_Display_DisplayInfo_Get(int adapter, int *count, ADLDisplayInfo *
 EXPORT int ADL_Display_DDCBlockAccess_Get(int adapter, int display, int option, int command, int bytes,
                                           char *data, int *received, char *read)
 {
-    if (option || command || bytes != 8 || !received || read)
+    if ((option && option != ADL_DDC_OPTION_SWITCHDDC2) || command || bytes != 8 || !received || read)
         return -2;
     ++writes;
+    lastOption = option;
     lastAdapter = adapter;
     lastDisplay = display;
     std::memcpy(lastPacket.data(), data, 8);

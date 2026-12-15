@@ -1,6 +1,7 @@
 #pragma once
 #include "platform.h"
 #include <functional>
+#include <optional>
 
 inline constexpr auto WindowsDdcTransport = "windows-ddc";
 inline bool UsesIntelIgcl(const QJsonObject &hardware)
@@ -29,6 +30,8 @@ lg::SwitchResult DispatchNativeWindowsInput(const DesktopConfig &config, const Q
                                           const AlternateMonitorWriter &writeIntel = {},
                                           NativeSwitchScope scope = NativeSwitchScope::Any);
 #ifdef Q_OS_WIN
+Discovery DiscoverAmdMonitors();
+std::optional<int> ProbeAmdStandardSwitch(const QString &identity, unsigned int value);
 // Internal child-process operations: no AMD initialization or fallback writes.
 QJsonObject ProbeNativeWindowsDiscovery();
 QJsonObject ProbeNativeWindowsCapabilities(const QString &display, const QString &identity);

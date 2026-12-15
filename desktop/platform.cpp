@@ -127,6 +127,13 @@ static Discovery DiscoverPlatformMonitors()
     return result;
 }
 
+#ifdef Q_OS_WIN
+Discovery DiscoverAmdMonitors()
+{
+    return DiscoverPlatformMonitors();
+}
+#endif
+
 Discovery DiscoverDesktopMonitors()
 {
     auto result = DiscoverPlatformMonitors();

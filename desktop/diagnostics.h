@@ -19,6 +19,7 @@ struct DiagnosticSnapshot
     QVector<DiagnosticMonitorSnapshot> monitors;
     int profileCount = 1;
     QJsonArray actions;
+    QJsonArray amdInputTests;
 };
 
 // Only explicitly selected, bounded numeric controls are included in the report.

@@ -49,7 +49,7 @@ int wmain(int argc, wchar_t **argv)
     lg::InputCommand input{0x50, 0xf4, 0xd0};
     Check(SendAdlCommand(7, 3, input) == 0 && count(2) == 1, "Fake driver write failed");
     const std::array<unsigned char, 8> expected{0x6e, 0x50, 0x84, 0x03, 0xf4, 0, 0xd0, 0x9d};
-    Check(std::equal(expected.begin(), expected.end(), packet()) && target(0) == 7 && target(1) == 3,
+    Check(std::equal(expected.begin(), expected.end(), packet()) && target(0) == 7 && target(1) == 3 && target(2) == 0,
           "Wrong wire packet or selected target");
     Check(SendAdlCommand(7, 3, {0x51, 0x60, 0x11}) == 0 && count(2) == 2,
           "Standard input-source command did not reach the AMD transport");
@@ -60,6 +60,17 @@ int wmain(int argc, wchar_t **argv)
     input.sourceAddress = 0x150;
     Check(SendAdlCommand(7, 3, input) == ADL_ERR_INVALID_PARAM && count(2) == 3,
           "Invalid command reached driver");
+    const lg::InputCommand hdmi2{0x50, 0xf4, 0x91};
+    const std::array<unsigned char, 8> wire{0x6e, 0x50, 0x84, 0x03, 0xf4, 0, 0x91, 0xdc};
+    Check(SendAdlDdc2Test(7, 3, hdmi2) == -3 && count(2) == 4, "DDC2 failure retried or lost");
+    Check(target(0) == 7 && target(1) == 3 && target(2) == ADL_DDC_OPTION_SWITCHDDC2 &&
+              std::equal(wire.begin(), wire.end(), packet()), "DDC2 changed the target or packet");
+    Check(SendAdlDdc2Test(7, 3, {0x51, 0x60, 0x12}) == ADL_ERR_INVALID_PARAM &&
+              SendAdlDdc2Test(7, 3, {0x50, 0xf4, 0xd1}) == ADL_ERR_INVALID_PARAM && count(2) == 4,
+          "Unexpected DDC2 command reached driver");
+    status(0, 0);
+    Check(SendAdlCommand(7, 3, hdmi2) == 0 && count(2) == 5 && target(2) == 0 &&
+              std::equal(wire.begin(), wire.end(), packet()), "DDC2 option leaked into regular switching");
     ShutdownAdl();
     ShutdownAdl();
     Check(count(1) == 1 && !Adl().create, "Shutdown did not clear session exactly once");

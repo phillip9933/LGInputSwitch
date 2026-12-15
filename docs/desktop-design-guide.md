@@ -35,6 +35,11 @@ Keep Actions in one table with the same column order in both modes. Names, monit
 
 Use the same interaction for assignments and monitor inputs. Label commits **Save monitors** and **Save inputs**. For inputs, checkboxes control visibility in the direct switchers. Keep saved profile mappings independent of that visibility. Adding or removing a port selects manual mode. Confirm removal of a mapped port and disable its affected actions only when saved. Unrelated drafts should leave saved monitor commands available. Brightness takes effect on slider release or a keyboard adjustment and uses monitor readback.
 
+In the Windows beta, keep **Test AMD input switching…** separate from **Create report**.
+The dialog shows the monitor, HDMI destination and method before **Switch once**.
+**Cancel** is the default. A report never sends a switch command.
+The test does not change the saved method or profile.
+
 ## Color, type and spacing
 
 - Use Qt palette roles for surfaces, text, dividers, focus and the system accent option. The default accent is the monitor icon's blue, `#3268E8`. Pair it with readable highlighted text for **Switch** and section save buttons.

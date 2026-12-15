@@ -198,6 +198,8 @@ QString FormatDesktopDiagnostics(const DiagnosticSnapshot &snapshot, const QJson
                                                : QJsonValue("invalid")}});
     }
     report["configured_inputs"] = inputs;
+    if (!snapshot.amdInputTests.isEmpty())
+        report["amd_input_tests"] = snapshot.amdInputTests;
     report["last_command"] = snapshot.lastCommand.isEmpty()
                                  ? QJsonValue("No input command attempted in this session.")
                                  : QJsonValue(snapshot.lastCommand);

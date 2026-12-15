@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <atomic>
 #ifdef Q_OS_WIN
+#include "amd_input_test.h"
 #include "windows_hotkeys.h"
 #include "../platform/windows/startup.h"
 #endif
@@ -161,6 +162,7 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
     QPushButton *diagnosticRun_, *diagnosticCopy_, *diagnosticSave_;
     QJsonObject lastCommand_;
 #ifdef Q_OS_WIN
+    QJsonArray amdInputTests_;
     std::map<int, QPair<QString, QString>> hotkeys_;
 #endif
     MonitorProfile &active()
@@ -1352,6 +1354,9 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         DiagnosticSnapshot snapshot;
         snapshot.unsaved = dirty_;
         snapshot.lastCommand = lastCommand_;
+#ifdef Q_OS_WIN
+        snapshot.amdInputTests = amdInputTests_;
+#endif
         snapshot.profileCount = draft_.profiles.size();
         for (const auto &id : profile.monitors)
             if (const auto *m = FindMonitor(draft_, id))
@@ -1401,6 +1406,38 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         }
         return snapshot;
     }
+#ifdef Q_OS_WIN
+    void testAmdInput()
+    {
+        if (busy_ || preview_)
+            return;
+        const auto test = ChooseAmdInputTest(this, discovery_);
+        if (!test || busy_)
+            return;
+        setBusy(true);
+        diagnosticCopy_->setEnabled(false);
+        diagnosticSave_->setEnabled(false);
+        diagnosticReport_->clear();
+        diagnosticReport_->hide();
+        message("Testing HDMI " + QString::number(test->hdmi) + "…", Feedback::Persistent);
+        auto *watcher = new QFutureWatcher<QJsonObject>(this);
+        connect(watcher, &QFutureWatcher<QJsonObject>::finished, this, [this, watcher] {
+            const auto result = watcher->result();
+            watcher->deleteLater();
+            if (amdInputTests_.size() >= 6)
+                amdInputTests_.removeFirst();
+            amdInputTests_.append(result);
+            setBusy(false);
+            const auto status = result["status"].toString();
+            const QString detail = status == "accepted" ? "Driver accepted the command. Check the screen."
+                : status == "target_unavailable" ? "Monitor unavailable or ambiguous. Refresh and try again."
+                : status == "failed" ? "Driver rejected the command."
+                : "No response from the test. Check the screen before retrying.";
+            message(detail + " Select Create report to include the test results.", Feedback::Persistent);
+        });
+        watcher->setFuture(QtConcurrent::run(&worker_, [request = *test] { return RunAmdInputTest(request); }));
+    }
+#endif
     void diagnostics()
     {
         if (busy_)
@@ -2696,6 +2733,12 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         diagnosticReport_->setFixedHeight(220);
         diagnosticReport_->hide();
         diagnosticsLayout->addWidget(diagnosticReport_);
+#ifdef Q_OS_WIN
+        auto *amdTest = new QPushButton("Test AMD input switching…");
+        amdTest->setEnabled(!preview_);
+        diagnosticsLayout->addWidget(amdTest, 0, Qt::AlignLeft);
+        connect(amdTest, &QPushButton::clicked, this, [this] { testAmdInput(); });
+#endif
         settingsLayout->addWidget(diagnosticsSection_);
         settingsHeading("About");
         auto *license = new QLabel;
@@ -3094,6 +3137,8 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
 int main(int argc, char **argv)
 {
 #ifdef Q_OS_WIN
+    if (argc > 1 && std::strcmp(argv[1], "--amd-input-test") == 0)
+        return AmdInputTestChild(argc, argv);
     if (argc > 1 && std::strcmp(argv[1], "--intel-lg-switch") == 0)
         return RunIntelLgSwitch(argc, argv);
     if (argc == 5 && std::strcmp(argv[1], "--windows-brightness") == 0)

@@ -3,6 +3,7 @@
 #include <cmath>
 #include <iostream>
 void TestUpdatePanel();
+void TestAmdInputDialog();
 
 static void check(bool value, const char *message)
 {
@@ -565,6 +566,16 @@ int main(int argc, char **argv)
     DesktopWindowProbe::recoveryDraft();
     DesktopWindowProbe::monitorPicker();
     DesktopWindowProbe::feedbackBanner();
+    {
+        DesktopWindow workspace(true);
+        auto *theme = workspace.findChild<QComboBox *>("appearance");
+        check(theme, "Appearance selector missing");
+        for (const auto &mode : {"light", "dark"})
+        {
+            theme->setCurrentIndex(theme->findData(mode));
+            TestAmdInputDialog();
+        }
+    }
     const QRect area(-1280, 0, 1280, 800);
     for (const QRect icon : {QRect(-80, 800, 24, 24), QRect(-80, -24, 24, 24),
                              QRect(-1304, 30, 24, 24), QRect(0, 30, 24, 24)})
