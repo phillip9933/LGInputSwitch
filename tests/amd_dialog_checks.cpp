@@ -18,7 +18,7 @@ void Check(bool ok, const char *detail)
 
 void TestAmdInputDialog()
 {
-    DesktopMonitor target{"LG ULTRAWIDE · Adapter 0 / Display 1", 0, 1, false, QString(64, 'a')};
+    DesktopMonitor target{"LG ULTRAWIDE · Adapter 0 / Display 1", 0, 1, false, QString(64, 'a'), {}, {}, {}, {}};
     target.hardware = {{"manufacturer", "GSM"}, {"edid_valid", true}};
     Discovery live{{target}, {}};
     const AmdInputTest test{0, 1, target.identity, "ddc2", 2};
