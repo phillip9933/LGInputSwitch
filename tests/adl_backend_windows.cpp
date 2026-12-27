@@ -71,6 +71,9 @@ int wmain(int argc, wchar_t **argv)
     status(0, 0);
     Check(SendAdlCommand(7, 3, hdmi2) == 0 && count(2) == 5 && target(2) == 0 &&
               std::equal(wire.begin(), wire.end(), packet()), "DDC2 option leaked into regular switching");
+    Check(SendAdlDdc2Test(7, 3, {0x50, 0xf4, 0xd0}) == 0 && count(2) == 6 &&
+              target(2) == ADL_DDC_OPTION_SWITCHDDC2 && std::equal(expected.begin(), expected.end(), packet()),
+          "DisplayPort return test did not issue the expected DDC2 write");
     ShutdownAdl();
     ShutdownAdl();
     Check(count(1) == 1 && !Adl().create, "Shutdown did not clear session exactly once");

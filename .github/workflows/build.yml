@@ -134,6 +134,8 @@ jobs:
         if ($process.ExitCode -ne 2) { throw 'Intel switch did not reject missing arguments' }
         $process = Start-Process -FilePath $executable -ArgumentList '--amd-input-test' -Wait -PassThru
         if ($process.ExitCode -ne 2) { throw 'AMD test did not reject missing arguments' }
+        $process = Start-Process -FilePath $executable -ArgumentList '--amd-input-sample','invalid','input' -Wait -PassThru
+        if ($process.ExitCode -ne 2) { throw 'AMD read did not reject an invalid identity' }
         $process = Start-Process -FilePath $executable -ArgumentList '--preview','--screenshot-dir','packaged-previews' -Wait -PassThru
         if ($process.ExitCode -ne 0 -or !(Test-Path packaged-previews/desktop-dark.png)) { throw 'Portable preview failed' }
         $process = Start-Process -FilePath $executable -ArgumentList '--licenses','packaged-notices.txt' -Wait -PassThru

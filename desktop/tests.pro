@@ -10,7 +10,8 @@ unix:!macx:exists(/usr/include/KF6/KGlobalAccel/KGlobalAccel) {
 }
 
 SOURCES += profiles.cpp diagnostics.cpp capabilities.cpp legacy_config.cpp
-SOURCES += amd_input_test.cpp ../tests/amd_dialog_checks.cpp
+SOURCES += amd_input_test.cpp amd_input_dialog.cpp amd_input_trace.cpp
+SOURCES += ../tests/amd_dialog_checks.cpp ../tests/amd_trace_checks.cpp
 
 SOURCES += monitor_input_editor.cpp monitor_inputs.cpp monitor_identity.cpp windows_monitors.cpp
 

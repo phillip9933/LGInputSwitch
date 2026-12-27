@@ -36,9 +36,11 @@ Keep Actions in one table with the same column order in both modes. Names, monit
 Use the same interaction for assignments and monitor inputs. Label commits **Save monitors** and **Save inputs**. For inputs, checkboxes control visibility in the direct switchers. Keep saved profile mappings independent of that visibility. Adding or removing a port selects manual mode. Confirm removal of a mapped port and disable its affected actions only when saved. Unrelated drafts should leave saved monitor commands available. Brightness takes effect on slider release or a keyboard adjustment and uses monitor readback.
 
 In the Windows beta, keep **Test AMD input switching…** separate from **Create report**.
-The dialog shows the monitor, HDMI destination and method before **Switch once**.
-**Cancel** is the default. A report never sends a switch command.
-The test does not change the saved method or profile.
+The [test dialog](../desktop/amd_input_dialog.cpp) shows the monitor, visible input, destination and method before **Switch once**.
+**Cancel** is the default. **Read input only** disables the method selector. Reports and read-only tests never send switch commands.
+A switch test asks what the tester saw. Keep **Skip** available. Show the driver result separately.
+The test does not change the saved method or profile. The highlighted switch button identifies the last regular request.
+Its tooltip and accessible description explain that the active input is unverified.
 
 ## Color, type and spacing
 

@@ -8,8 +8,7 @@
 #define LG_BUILD_REVISION "unavailable"
 #endif
 #ifdef Q_OS_WIN
-#include <windows.h>
-#include <lowlevelmonitorconfigurationapi.h>
+#include "windows_vcp.h"
 #include <physicalmonitorenumerationapi.h>
 #include <vector>
 #endif
@@ -199,9 +198,14 @@ QString FormatDesktopDiagnostics(const DiagnosticSnapshot &snapshot, const QJson
     }
     report["configured_inputs"] = inputs;
     if (!snapshot.amdInputTests.isEmpty())
+    {
         report["amd_input_tests"] = snapshot.amdInputTests;
+        report["amd_test_scope"] = "Session tests in order, independent of profile and last_command. "
+                                   "Times are milliseconds from each test start. Input 0x60 is a monitor reply. "
+                                   "Visible input and observations come from the tester.";
+    }
     report["last_command"] = snapshot.lastCommand.isEmpty()
-                                 ? QJsonValue("No input command attempted in this session.")
+                                 ? QJsonValue("No regular input command attempted in this session.")
                                  : QJsonValue(snapshot.lastCommand);
     return QString::fromUtf8(QJsonDocument(report).toJson(QJsonDocument::Indented));
 }
@@ -226,13 +230,6 @@ bool SaveDesktopDiagnostics(const QString &path, const QString &report, QString 
 #ifdef Q_OS_WIN
 namespace
 {
-QJsonObject ReadWindowsVcp(HANDLE monitor, BYTE feature)
-{
-    DWORD current = 0;
-    if (GetVCPFeatureAndVCPFeatureReply(monitor, feature, nullptr, &current, nullptr))
-        return {{"read", true}, {"value", static_cast<qint64>(current)}};
-    return {{"read", false}, {"windows_error", static_cast<qint64>(GetLastError())}};
-}
 QJsonObject ReadWindowsCapabilities(HANDLE monitor)
 {
     DWORD length = 0;

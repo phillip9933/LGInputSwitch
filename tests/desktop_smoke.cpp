@@ -4,6 +4,8 @@
 #include <iostream>
 void TestUpdatePanel();
 void TestAmdInputDialog();
+void TestAmdTrace();
+int SimulateAmdChild(int argc, char **argv);
 
 static void check(bool value, const char *message)
 {
@@ -523,6 +525,8 @@ struct DesktopWindowProbe
 
 int main(int argc, char **argv)
 {
+    if (argc > 1 && (std::strcmp(argv[1], "--amd-input-test") == 0 || std::strcmp(argv[1], "--amd-input-sample") == 0))
+        return SimulateAmdChild(argc, argv);
     QApplication app(argc, argv);
 #ifdef Q_OS_WIN
     check(QSslSocket::supportsSsl() && QSslSocket::activeBackend() == "schannel",
@@ -535,6 +539,7 @@ int main(int argc, char **argv)
     QTemporaryDir temporary;
     check(temporary.isValid(), "Temporary directory unavailable");
     TestUpdatePanel();
+    TestAmdTrace();
     QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, temporary.path());
 #ifndef Q_OS_WIN
     qputenv("XDG_CONFIG_HOME", temporary.path().toUtf8());

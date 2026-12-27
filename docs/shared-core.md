@@ -27,12 +27,27 @@ The [Intel IGCL adapter](../platform/windows/intel_igcl.cpp) checks the display
 against the active Windows configuration before writing. See the
 [Intel hardware test](desktop-ui.md#intel-igcl-hardware-test) for the privilege boundary.
 
-The [AMD input test](../desktop/amd_input_test.cpp) uses a separate process with a 15-second timeout.
-It checks the live LG identity and AMD route before each write. The two AMD options send the same
-HDMI command. Only the DDC2 test sets [ADL_DDC_OPTION_SWITCHDDC2](https://gpuopen-librariesandsdks.github.io/adl/group__define__misc.html).
-The Windows test requires a unique matching EDID on an AMD output and uses standard VCP 0x60.
-No test selects a raw I²C bus or retries a write. The [test report](desktop-ui.md#amd-input-switching-test)
-excludes the local identity hash and monitor name.
+The [AMD input test](../desktop/amd_input_test.cpp) checks the live LG identity and AMD connection before each write.
+The two AMD methods send the same command for each destination. Only the DDC2 test sets
+[ADL_DDC_OPTION_SWITCHDDC2](https://gpuopen-librariesandsdks.github.io/adl/group__define__misc.html).
+The Windows method requires one matching EDID on an AMD output. It uses standard VCP 0x60.
+The test never selects a raw I²C bus or retries a write.
+
+The [test sequence](../desktop/amd_input_trace.cpp) uses a separate process for each operation.
+Each read has a three-second timeout. A write has a 15-second timeout.
+The native Windows probe finds the monitor again before each read.
+Each sample has independent reads for input (VCP 0x60) and brightness (VCP 0x10).
+A brightness timeout cannot remove an input reading.
+A read-only test takes one sample. A switch test takes a sample before the write and another when the write process exits.
+The final sample starts at least three seconds after that process exits. The ADL write includes a 700 ms delay.
+The report gives the process times relative to the start of each test. These times do not measure the physical switch.
+
+The [test report](desktop-ui.md#amd-input-switching-test) includes the requested command and the driver result.
+If the app cannot safely select a display, the report records where selection stopped and why.
+Windows writes also record the display number selected for the write when available.
+The packet describes the request to ADL. The app cannot detect the bytes on the cable.
+The connector describes the GPU output. The tester reports the visible input.
+The app excludes monitor names and local identity hashes from the exported test results.
 
 Results distinguish invalid arguments, backend failure and command sent without
 physical readback verification. `OrderInputs` retains configured enabled labels,

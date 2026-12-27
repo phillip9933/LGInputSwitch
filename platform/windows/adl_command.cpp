@@ -25,7 +25,7 @@ int SendAdlCommand(int adapter, int display, const lg::InputCommand &command)
 int SendAdlDdc2Test(int adapter, int display, const lg::InputCommand &command)
 {
     if (command.sourceAddress != 0x50 || command.featureCode != 0xf4 ||
-        (command.value != 0x90 && command.value != 0x91))
+        (command.value != 0x90 && command.value != 0x91 && command.value != 0xd0))
         return ADL_ERR_INVALID_PARAM;
     return WriteBlock(adapter, display, command, ADL_DDC_OPTION_SWITCHDDC2);
 }

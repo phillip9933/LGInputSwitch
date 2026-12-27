@@ -1419,21 +1419,22 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
         diagnosticSave_->setEnabled(false);
         diagnosticReport_->clear();
         diagnosticReport_->hide();
-        message("Testing HDMI " + QString::number(test->hdmi) + "…", Feedback::Persistent);
+        message(test->destination == AmdInput::ReadOnly ? "Reading monitor controls without switching…"
+                                                       : "Testing " + AmdDestinationName(test->destination) + " and checking the monitor…",
+                Feedback::Persistent);
         auto *watcher = new QFutureWatcher<QJsonObject>(this);
-        connect(watcher, &QFutureWatcher<QJsonObject>::finished, this, [this, watcher] {
-            const auto result = watcher->result();
+        connect(watcher, &QFutureWatcher<QJsonObject>::finished, this, [this, watcher, request = *test] {
+            auto result = watcher->result();
             watcher->deleteLater();
-            if (amdInputTests_.size() >= 6)
+            const auto status = result["status"].toString();
+            if (status != "target_unavailable" && status != "read_only")
+                result["user_observation"] = ObserveAmdInputTest(this, request);
+            if (amdInputTests_.size() >= 12)
                 amdInputTests_.removeFirst();
             amdInputTests_.append(result);
             setBusy(false);
-            const auto status = result["status"].toString();
-            const QString detail = status == "accepted" ? "Driver accepted the command. Check the screen."
-                : status == "target_unavailable" ? "Monitor unavailable or ambiguous. Refresh and try again."
-                : status == "failed" ? "Driver rejected the command."
-                : "No response from the test. Check the screen before retrying.";
-            message(detail + " Select Create report to include the test results.", Feedback::Persistent);
+            message(AmdInputTestSummary(result) + " Select Create report to include the test results.",
+                    Feedback::Persistent);
         });
         watcher->setFuture(QtConcurrent::run(&worker_, [request = *test] { return RunAmdInputTest(request); }));
     }
@@ -1628,7 +1629,14 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
             button->setToolTip(input.label);
             button->setAccessibleName(m.name + " · " + input.label);
             button->setObjectName("direct-input");
-            button->setProperty("lastSent", lastSentInput_.value(m.id) == input.id);
+            const bool lastSent = lastSentInput_.value(m.id) == input.id;
+            button->setProperty("lastSent", lastSent);
+            if (lastSent)
+            {
+                const QString hint = "Last regular switch request. The active input is unverified.";
+                button->setToolTip(input.label + " · " + hint);
+                button->setAccessibleDescription(hint);
+            }
             button->setEnabled(connection.available && canSwitchInput(m.id, input.id));
             if (quick) grid->addWidget(button, index / 2, index % 2);
             else {
@@ -3137,7 +3145,8 @@ class DesktopWindow final : public QWidget, public QAbstractNativeEventFilter
 int main(int argc, char **argv)
 {
 #ifdef Q_OS_WIN
-    if (argc > 1 && std::strcmp(argv[1], "--amd-input-test") == 0)
+    if (argc > 1 && (std::strcmp(argv[1], "--amd-input-test") == 0 ||
+                     std::strcmp(argv[1], "--amd-input-sample") == 0))
         return AmdInputTestChild(argc, argv);
     if (argc > 1 && std::strcmp(argv[1], "--intel-lg-switch") == 0)
         return RunIntelLgSwitch(argc, argv);

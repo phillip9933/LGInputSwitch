@@ -126,8 +126,7 @@ lg::SwitchResult DispatchNativeWindowsInput(const DesktopConfig &config, const Q
 }
 
 #ifdef Q_OS_WIN
-#include <windows.h>
-#include <lowlevelmonitorconfigurationapi.h>
+#include "windows_vcp.h"
 #include <physicalmonitorenumerationapi.h>
 #include <setupapi.h>
 #include <algorithm>
@@ -194,6 +193,7 @@ struct Inventory
 {
     QVector<NativeRecord> records;
     int visited = 0;
+    bool complete = false;
 };
 QVector<DISPLAY_DEVICEW> ActiveDevices(const wchar_t *name)
 {
@@ -266,7 +266,8 @@ BOOL CALLBACK ReadDisplay(HMONITOR handle, HDC, LPRECT, LPARAM raw)
 Inventory ReadInventory()
 {
     Inventory result;
-    if (!EnumDisplayMonitors(nullptr, nullptr, ReadDisplay, reinterpret_cast<LPARAM>(&result)))
+    result.complete = bool(EnumDisplayMonitors(nullptr, nullptr, ReadDisplay, reinterpret_cast<LPARAM>(&result)));
+    if (!result.complete)
         result.records.clear();
     return result;
 }
@@ -274,6 +275,8 @@ struct PhysicalMonitor
 {
     PHYSICAL_MONITOR value{};
     bool acquired = false;
+    DWORD count = 0;
+    DWORD error = 0;
     ~PhysicalMonitor()
     {
         if (acquired)
@@ -281,10 +284,16 @@ struct PhysicalMonitor
     }
     bool acquire(HMONITOR handle)
     {
-        DWORD count = 0;
-        if (!GetNumberOfPhysicalMonitorsFromHMONITOR(handle, &count) || count != 1)
+        if (!GetNumberOfPhysicalMonitorsFromHMONITOR(handle, &count))
+        {
+            error = GetLastError();
+            return false;
+        }
+        if (count != 1)
             return false;
         acquired = bool(GetPhysicalMonitorsFromHMONITOR(handle, 1, &value));
+        if (!acquired)
+            error = GetLastError();
         return acquired;
     }
 };
@@ -386,21 +395,63 @@ QJsonObject ProbeNativeWindowsCapabilities(const QString &display, const QString
         result["input_profile"] = hardware["input_profile"];
     return result;
 }
-// ADL indices and Windows display numbers are unrelated. Require one live EDID match.
-std::optional<int> ProbeAmdStandardSwitch(const QString &identity, unsigned int value)
+// Re-enumerate on each sample and write: the Windows display number can change during a switch.
+static QJsonObject AcquireAmdTestMonitor(const QString &identity, PhysicalMonitor &physical)
 {
-    if (identity.isEmpty() || (value != 0x11 && value != 0x12))
-        return {};
+    if (!QRegularExpression("\\A[0-9a-f]{64}\\z").match(identity).hasMatch())
+        return {{"status", "invalid_target"}};
     const auto inventory = ReadInventory();
+    if (!inventory.complete)
+        return {{"status", "physical_unavailable"}};
     const auto *record = Selected(inventory, {}, identity);
+    if (!record)
+    {
+        for (const auto &candidate : inventory.records)
+            if (candidate.target.identity == identity)
+                return {{"status", "ambiguous"}};
+        return {{"status", "not_found"}};
+    }
+    const auto &hardware = record->target.hardware;
+    const auto manufacturer = hardware["manufacturer"].toString();
+    const int product = hardware["product_code"].toInt(-1);
+    if (hardware["adapter_kind"] != "amd" || !hardware["edid_valid"].toBool() ||
+        (manufacturer != "GSM" && manufacturer != "LGD") || product < 0 || product > 65535)
+        return {{"status", "invalid_target"}};
+    QJsonObject result{{"windows_display_number", record->target.display}, {"manufacturer", manufacturer},
+                       {"product_code", product}};
+    if (physical.acquire(record->handle))
+        result["status"] = "ok";
+    else
+    {
+        result["status"] = physical.count > 1 ? "ambiguous" : "physical_unavailable";
+        if (physical.error)
+            result["windows_error"] = static_cast<qint64>(physical.error);
+    }
+    return result;
+}
+
+QJsonObject ProbeAmdInputSample(const QString &identity, bool brightness)
+{
     PhysicalMonitor physical;
-    if (!record || record->target.hardware["adapter_kind"] != "amd" ||
-        !record->target.hardware["edid_valid"].toBool() || !physical.acquire(record->handle))
+    auto result = AcquireAmdTestMonitor(identity, physical);
+    if (!physical.acquired)
+        return result;
+    result["control"] = ReadWindowsVcp(physical.value.hPhysicalMonitor, brightness ? 0x10 : 0x60);
+    return result;
+}
+
+QJsonObject ProbeAmdStandardSwitch(const QString &identity, unsigned int value)
+{
+    if (value != 0x0f && value != 0x11 && value != 0x12)
         return {};
-    if (SetVCPFeature(physical.value.hPhysicalMonitor, 0x60, value))
-        return 0;
-    const int error = int(GetLastError());
-    return error ? error : -1;
+    PhysicalMonitor physical;
+    const auto target = AcquireAmdTestMonitor(identity, physical);
+    if (!physical.acquired)
+        return {{"status", "target_unavailable"}, {"stage", "windows_selection"}, {"target", target}};
+    const bool sent = SetVCPFeature(physical.value.hPhysicalMonitor, 0x60, value);
+    const int error = sent ? 0 : int(GetLastError());
+    return {{"status", sent ? "accepted" : "failed"}, {"native_code", sent || error ? error : -1},
+            {"target", target}};
 }
 
 QJsonObject ProbeNativeWindowsSwitch(const QString &display, const QString &identity, const QString &code,

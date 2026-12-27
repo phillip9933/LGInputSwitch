@@ -66,6 +66,15 @@ static Discovery DiscoverPlatformMonitors()
                     {QString::fromLocal8Bit(info[j].strDisplayName) +
                          QString(" · Adapter %1 / Display %2").arg(adapter.iAdapterIndex).arg(display),
                      adapter.iAdapterIndex, display, false, identity, inputProfile};
+                // This is the GPU connection type. It does not identify the input shown on the monitor.
+                switch (info[j].iDisplayConnector)
+                {
+                case ADL_DISPLAY_CONTYPE_DISPLAYPORT: hardware["adl_connector"] = "DisplayPort"; break;
+                case ADL_DISPLAY_CONTYPE_USB_TYPE_C: hardware["adl_connector"] = "USB-C"; break;
+                case ADL_DISPLAY_CONTYPE_HDMI_TYPE_A:
+                case ADL_DISPLAY_CONTYPE_HDMI_TYPE_B: hardware["adl_connector"] = "HDMI"; break;
+                default: hardware["adl_connector"] = "other_or_unknown"; break;
+                }
                 target.hardware = hardware;
                 result.monitors.push_back(target);
             }

@@ -220,22 +220,39 @@ succeed through a dock without proving support for LG's alternate writes.
 
 ### AMD input switching test
 
-Use the Windows beta with a direct connection from the AMD computer to the LG monitor.
-Start on USB-C for the 49BQ95C-W test. Make sure the device on HDMI 2 supplies a video signal.
-Check that you can use the monitor controls to return to USB-C.
+Use the Windows beta. Keep both computers awake. Make sure you can return to the Windows input with the monitor controls.
+If you have another screen, move the app to that screen.
 
-1. Open **Settings → Diagnostics → Test AMD input switching…**.
-2. Select the LG monitor and **HDMI 2**. Select **AMD DDC2 · LG alternate**.
-3. Select **Switch once**. Record whether the picture changes. If it does, use the monitor controls to return to USB-C.
-4. Repeat the test with **Windows DDC/CI · Standard**. For a comparison, you can also select **AMD default · LG alternate**.
-5. Before you quit the app, select **Create report** and then **Save report…** under **Diagnostics**.
-6. Review the file before you share it. Include the physical result for each method.
+1. Open **Settings → Diagnostics → Test AMD input switching…**. Select the LG monitor.
+2. Set **Now showing** to the input you can see on the LG. Use the monitor menu if necessary.
+3. Select the test for your connection.
 
-The test also supports HDMI 1. A driver can accept a command without a change on the screen.
-If the list is empty, check the connection and refresh the monitors. The test requires a unique LG monitor identity.
-The app keeps the last six tests in memory until you quit. The report includes these tests under
-`amd_input_tests`, independent of the selected profile. The test does not save a new switching method.
-Quit the beta and start your original EXE to return to the stable version.
+   | Windows connection | Now showing | Test |
+   | --- | --- | --- |
+   | 34GK950F on DisplayPort | DisplayPort | Switch to HDMI 1 |
+   | 34GK950F after manual selection of the Mac | HDMI 1 | Read input only, then Switch to DisplayPort |
+   | 49BQ95C-W on USB-C | USB-C | Switch to HDMI 2 |
+
+4. For a switch, select **AMD DDC2 · LG alternate** and **Switch once**.
+   Wait for **Record test result** before you switch back. Select the result you saw.
+   If you cannot see the app, wait at least 15 seconds after the picture changes before you return.
+5. If the switch fails, repeat the same test with **Windows DDC/CI · Standard**.
+   **AMD default · LG alternate** gives a comparison with the usual AMD command.
+6. For the reverse test on the 34GK950F, select HDMI 1 with the monitor controls.
+   With the Mac still visible, set **Now showing** to **HDMI 1**. Select **Read input only** and **Read only**.
+   Open the test again. Set **Now showing** to **HDMI 1** again.
+   Select **Switch to DisplayPort** and **Switch once**. Record what you saw.
+7. Before you quit, select **Create report** and **Save report…** in **Diagnostics**.
+   Review the JSON file before you share it. One report includes all the tests above.
+
+If no LG monitor appears, refresh the monitors with the Windows input active.
+A test requires a unique LG monitor identity. It does not change your saved profiles, shortcuts or switching method.
+Quit the beta and start the original EXE to return to the stable version.
+
+The app keeps the last 12 tests in memory until you quit. Each report includes these tests in
+`amd_input_tests` for all profiles. The `last_command` field describes a regular switch request.
+A driver can accept a request without a change on the screen. A monitor can also report an input
+that differs from the picture. The report keeps the observations and the readings separate.
 
 ### Intel IGCL hardware test
 

@@ -31,7 +31,8 @@ lg::SwitchResult DispatchNativeWindowsInput(const DesktopConfig &config, const Q
                                           NativeSwitchScope scope = NativeSwitchScope::Any);
 #ifdef Q_OS_WIN
 Discovery DiscoverAmdMonitors();
-std::optional<int> ProbeAmdStandardSwitch(const QString &identity, unsigned int value);
+QJsonObject ProbeAmdInputSample(const QString &identity, bool brightness);
+QJsonObject ProbeAmdStandardSwitch(const QString &identity, unsigned int value);
 // Internal child-process operations: no AMD initialization or fallback writes.
 QJsonObject ProbeNativeWindowsDiscovery();
 QJsonObject ProbeNativeWindowsCapabilities(const QString &display, const QString &identity);
